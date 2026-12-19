@@ -18,6 +18,9 @@ Paste an Instagram tech reel. An **n8n** workflow downloads it, transcribes it w
 
 ## Run it in 3 commands
 
+**Windows, easiest:** open Docker Desktop, then double-click **`Start SignalLab.bat`**. The first time it
+creates `.env` with a random `JWT_SECRET` for you. Stop everything with **`Stop SignalLab.bat`**.
+
 Prereqs: **Docker** (Compose v2.24+). Optional: **[Ollama](https://ollama.com/download)** on the host for local LLM extraction.
 
 ```bash
