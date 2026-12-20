@@ -62,6 +62,6 @@ jobs:
       - name: Lint + unit tests (no models needed)
         working-directory: worker
         run: |
-          pip install ruff pytest pytest-asyncio numpy pydantic fastapi yt-dlp
+          pip install ruff pytest pytest-asyncio numpy pydantic fastapi yt-dlp av pillow
           ruff check signallab_worker tests
           pytest -q

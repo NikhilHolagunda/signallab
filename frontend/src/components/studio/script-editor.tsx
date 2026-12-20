@@ -155,6 +155,10 @@ export function ScriptEditor() {
             <li>
               Lines starting with <code className="font-mono text-fg">- </code> are bullet points.
             </li>
+            <li>
+              Lines starting with <code className="font-mono text-fg">#</code> are notes for you (like{" "}
+              <code className="font-mono text-fg"># show:</code>, what to put on screen). They are not read aloud.
+            </li>
           </ul>
         </div>
         <div className="glass rounded-2xl p-4 sm:p-5">
@@ -162,7 +166,7 @@ export function ScriptEditor() {
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {script.sources.map((s) => (
               <li key={s.id} className="truncate">
-                <Link href={`/app/node/${encodeURIComponent(s.id)}`} className="text-muted hover:text-cyan">
+                <Link href={`/studio/ideas/${encodeURIComponent(s.id)}`} className="text-muted hover:text-cyan">
                   {s.title}
                 </Link>
               </li>

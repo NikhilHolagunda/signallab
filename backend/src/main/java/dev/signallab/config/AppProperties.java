@@ -25,7 +25,9 @@ public record AppProperties(
             String anthropicModel,
             String openaiApiKey,
             String openaiModel,
-            Duration timeout) {}
+            Duration timeout,
+            String ollamaVisionModel,
+            Duration visionBudget) {}
 
     public record Worker(String url, String token) {}
 

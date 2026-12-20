@@ -19,7 +19,9 @@ class LlmClientTest {
                 "claude-haiku-5-5",
                 openaiKey,
                 "gpt-4o-mini",
-                Duration.ofSeconds(5));
+                Duration.ofSeconds(5),
+                "qwen3-vl:4b",
+                Duration.ofMinutes(1));
         AppProperties props = new AppProperties(null, null, null, null, llm, null, null, null);
         return new LlmClient(RestClient.builder(), props);
     }

@@ -10,9 +10,30 @@ import org.springframework.stereotype.Component;
 @Component
 public class ScriptWriter {
 
-    /** One saved idea, as the script writer sees it. */
+    /**
+     * One saved idea, as the script writer sees it.
+     *
+     * @param style how the original video is made (type, animation, pace, scenes), or empty
+     */
     public record ScriptSource(
-            String title, String summary, List<String> concepts, List<String> steps, String code, String transcript) {}
+            String title,
+            String summary,
+            List<String> concepts,
+            List<String> steps,
+            String code,
+            String transcript,
+            String style) {
+
+        public ScriptSource(
+                String title,
+                String summary,
+                List<String> concepts,
+                List<String> steps,
+                String code,
+                String transcript) {
+            this(title, summary, concepts, steps, code, transcript, "");
+        }
+    }
 
     public record ScriptRequest(String title, String angle, List<ScriptSource> sources) {}
 
@@ -66,7 +87,11 @@ public class ScriptWriter {
             - Every beat must have scene: and say:. Only use the scenes title, bullets, code, fix, end.
             - Use only code that appears in the notes. Skip the code scene if there is none.
             - Never invent facts, numbers or links that are not in the notes.
-            - Plain spoken English, short sentences, no emojis, no markdown.""";
+            - Plain spoken English, short sentences, no emojis, no markdown.
+            - If an idea comes with "STYLE OF THE ORIGINAL VIDEO", copy that video's format: the same
+              kind of hook, pace and order of scenes. Right under each "scene:" line add a note line
+              "# show: <what to put on screen and which animation or edit to use, in that style>".
+              Lines starting with # are notes for the creator and are not read aloud.""";
 
     private static final Pattern THINKING = Pattern.compile("(?s)<think>.*?</think>");
     private static final Pattern SCRIPT_START = Pattern.compile("(?m)^(voice:|---)");
@@ -106,6 +131,9 @@ public class ScriptWriter {
             }
             if (s.transcript() != null && !s.transcript().isBlank()) {
                 out.append("\nTranscript excerpt: ").append(clip(s.transcript(), 1500));
+            }
+            if (s.style() != null && !s.style().isBlank()) {
+                out.append("\nSTYLE OF THE ORIGINAL VIDEO:\n").append(clip(s.style(), 2500));
             }
         }
         return out.toString();

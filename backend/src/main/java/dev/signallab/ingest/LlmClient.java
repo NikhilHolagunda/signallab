@@ -19,7 +19,8 @@ import org.springframework.web.client.RestClientException;
 
 /**
  * Talks to whichever LLM is available, in this order: a local Ollama with the configured model
- * pulled, then Anthropic, then OpenAI (only when their API keys are set). Returns empty when none
+ * pulled, then Anthropic, then OpenAI (only when their API keys are set). Pictures go the same way,
+ * with Ollama's separate vision model. Returns empty when none
  * is available or the call fails, so callers can fall back to a non-AI result.
  */
 @Component
@@ -56,16 +57,41 @@ public class LlmClient {
      * @param json ask for a JSON object (Ollama's format=json, OpenAI's json_object)
      */
     public Optional<LlmReply> complete(String system, String user, boolean json, double temperature) {
-        String provider = pickProvider();
+        return ask(pickProvider(), cfg.ollamaModel(), system, user, null, json, temperature);
+    }
+
+    /**
+     * Asks a vision model about one picture. Uses {@code ollamaVisionModel} on Ollama; Claude and
+     * OpenAI models can see pictures themselves. Empty when no vision model is available.
+     *
+     * @param jpegBase64 the picture, a base64 JPEG
+     */
+    public Optional<LlmReply> look(String system, String user, String jpegBase64) {
+        return ask(pickVisionProvider(), cfg.ollamaVisionModel(), system, user, jpegBase64, false, 0.2);
+    }
+
+    /** True when {@link #look} has a model to ask. */
+    public boolean canLook() {
+        return pickVisionProvider() != null;
+    }
+
+    private Optional<LlmReply> ask(
+            String provider,
+            String ollamaModel,
+            String system,
+            String user,
+            String image,
+            boolean json,
+            double temperature) {
         if (provider == null) {
             return Optional.empty();
         }
         try {
             return Optional.ofNullable(
                     switch (provider) {
-                        case "ollama" -> ollama(system, user, json, temperature);
-                        case "anthropic" -> anthropic(system, user);
-                        default -> openai(system, user, json, temperature);
+                        case "ollama" -> ollama(ollamaModel, system, user, image, json, temperature);
+                        case "anthropic" -> anthropic(system, user, image);
+                        default -> openai(system, user, image, json, temperature);
                     });
         } catch (RestClientException | IllegalStateException e) {
             log.warn("LLM call to {} failed: {}", provider, e.getMessage());
@@ -74,9 +100,17 @@ public class LlmClient {
     }
 
     String pickProvider() {
+        return pick(cfg.ollamaModel());
+    }
+
+    String pickVisionProvider() {
+        return hasText(cfg.ollamaVisionModel()) ? pick(cfg.ollamaVisionModel()) : pick(null);
+    }
+
+    private String pick(String ollamaModel) {
         String want = cfg.provider() == null ? "auto" : cfg.provider().toLowerCase(Locale.ROOT);
         boolean auto = want.equals("auto");
-        if ((auto || want.equals("ollama")) && ollamaReady()) {
+        if ((auto || want.equals("ollama")) && ollamaModel != null && ollamaReady(ollamaModel)) {
             return "ollama";
         }
         if ((auto || want.equals("anthropic")) && hasText(cfg.anthropicApiKey())) {
@@ -88,46 +122,58 @@ public class LlmClient {
         return null;
     }
 
-    private boolean ollamaReady() {
+    private boolean ollamaReady(String model) {
         if (!hasText(cfg.ollamaUrl())) {
             return false;
         }
         try {
             JsonNode tags =
                     probe.get().uri(cfg.ollamaUrl() + "/api/tags").retrieve().body(JsonNode.class);
-            String base = cfg.ollamaModel().split(":")[0];
+            String base = model.split(":")[0];
             for (JsonNode m : tags == null ? List.<JsonNode>of() : iterable(tags.path("models"))) {
                 String name = m.path("model").asText(m.path("name").asText(""));
-                if (name.equals(cfg.ollamaModel()) || name.split(":")[0].equals(base)) {
+                if (name.equals(model) || name.split(":")[0].equals(base)) {
                     return true;
                 }
             }
-            log.info("Ollama is up but {} is not pulled (run: ollama pull {})", cfg.ollamaModel(), cfg.ollamaModel());
+            log.info("Ollama is up but {} is not pulled (run: ollama pull {})", model, model);
             return false;
         } catch (RestClientException e) {
             return false;
         }
     }
 
-    private LlmReply ollama(String system, String user, boolean json, double temperature) {
+    private LlmReply ollama(String model, String system, String user, String image, boolean json, double temperature) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", cfg.ollamaModel());
+        body.put("model", model);
         body.put("stream", false);
         if (json) {
             body.put("format", "json");
         }
         body.put("options", Map.of("temperature", temperature, "num_ctx", 8192));
-        body.put("messages", messages(system, user));
+        Map<String, Object> question = new LinkedHashMap<>(Map.of("role", "user", "content", user));
+        if (image != null) {
+            question.put("images", List.of(image));
+        }
+        body.put("messages", List.of(Map.of("role", "system", "content", system), question));
         JsonNode res = http.post()
                 .uri(cfg.ollamaUrl() + "/api/chat")
                 .body(body)
                 .retrieve()
                 .body(JsonNode.class);
-        return reply(
-                res == null ? null : res.path("message").path("content").asText(null), "ollama", cfg.ollamaModel());
+        return reply(res == null ? null : res.path("message").path("content").asText(null), "ollama", model);
     }
 
-    private LlmReply anthropic(String system, String user) {
+    private LlmReply anthropic(String system, String user, String image) {
+        Object content = image == null
+                ? user
+                : List.of(
+                        Map.of(
+                                "type",
+                                "image",
+                                "source",
+                                Map.of("type", "base64", "media_type", "image/jpeg", "data", image)),
+                        Map.of("type", "text", "text", user));
         Map<String, Object> body = Map.of(
                 "model",
                 cfg.anthropicModel(),
@@ -136,7 +182,7 @@ public class LlmClient {
                 "system",
                 system,
                 "messages",
-                List.of(Map.of("role", "user", "content", user)));
+                List.of(Map.of("role", "user", "content", content)));
         JsonNode res = http.post()
                 .uri("https://api.anthropic.com/v1/messages")
                 .header("x-api-key", cfg.anthropicApiKey())
@@ -153,14 +199,21 @@ public class LlmClient {
         return reply(text.toString(), "anthropic", cfg.anthropicModel());
     }
 
-    private LlmReply openai(String system, String user, boolean json, double temperature) {
+    private LlmReply openai(String system, String user, String image, boolean json, double temperature) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", cfg.openaiModel());
         body.put("temperature", temperature);
         if (json) {
             body.put("response_format", Map.of("type", "json_object"));
         }
-        body.put("messages", messages(system, user));
+        Object content = image == null
+                ? user
+                : List.of(
+                        Map.of("type", "image_url", "image_url", Map.of("url", "data:image/jpeg;base64," + image)),
+                        Map.of("type", "text", "text", user));
+        body.put(
+                "messages",
+                List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", content)));
         JsonNode res = http.post()
                 .uri("https://api.openai.com/v1/chat/completions")
                 .header("Authorization", "Bearer " + cfg.openaiApiKey())
@@ -184,10 +237,6 @@ public class LlmClient {
             throw new IllegalStateException(provider + " returned an empty answer");
         }
         return new LlmReply(text, provider, model);
-    }
-
-    private static List<Map<String, String>> messages(String system, String user) {
-        return List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", user));
     }
 
     private static List<JsonNode> iterable(JsonNode array) {

@@ -21,7 +21,8 @@ public record IngestResult(
         String thumbnail,
         Extraction extraction,
         float[] embedding,
-        String embeddingModel) {
+        String embeddingModel,
+        VideoBreakdown breakdown) {
 
     public record ErrorInfo(String code, String message, String detail) {}
 

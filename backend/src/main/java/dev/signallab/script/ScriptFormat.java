@@ -63,7 +63,19 @@ final class ScriptFormat {
     static String fallback(String title, List<ScriptSource> sources) {
         StringBuilder out = new StringBuilder();
         out.append("# Made by SignalLab from your saved ideas. Edit anything you like,\n");
-        out.append("# then run: .\\make-video.ps1 scripts\\<this file>.txt\n\n");
+        out.append("# then run: .\\make-video.ps1 scripts\\<this file>.txt\n");
+        for (ScriptSource s : sources) {
+            if (s.style() != null && !s.style().isBlank()) {
+                out.append("#\n# Style of \"")
+                        .append(oneLine(clip(s.title(), 60)))
+                        .append("\":\n");
+                s.style()
+                        .lines()
+                        .limit(6)
+                        .forEach(l -> out.append("#   ").append(l.strip()).append('\n'));
+            }
+        }
+        out.append('\n');
         out.append(HEADER);
 
         String hook = sources.size() == 1
@@ -156,6 +168,7 @@ final class ScriptFormat {
                 s.concepts() == null ? List.of() : new ArrayList<>(s.concepts()),
                 s.steps() == null ? List.of() : new ArrayList<>(s.steps()),
                 s.code(),
-                s.transcript());
+                s.transcript(),
+                s.style() == null ? "" : s.style());
     }
 }
