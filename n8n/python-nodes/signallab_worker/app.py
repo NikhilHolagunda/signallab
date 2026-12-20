@@ -4,7 +4,7 @@
 
 Endpoints
     GET  /health       -> which models are configured
-    POST /transcribe   {url}    -> {ok, transcript, caption, title, ...} | {ok:false, error}
+    POST /transcribe   {url} or {text, title} -> {ok, transcript, caption, title, ...} | {ok:false, error}
     POST /embed        {texts}  -> {model, dim, vectors}
 
 /transcribe never raises for expected failures (private reel, music-only, ...):
@@ -58,7 +58,30 @@ def _check_token(token: str | None) -> None:
 
 
 class TranscribeIn(BaseModel):
-    url: str = Field(min_length=8, max_length=2000)
+    url: str | None = Field(default=None, max_length=2000)
+    # Pasted text skips the download + Whisper step entirely.
+    text: str | None = Field(default=None, max_length=50_000)
+    title: str | None = Field(default=None, max_length=300)
+
+
+def pasted_text_result(text: str, title: str | None) -> dict:
+    """Shape pasted text like a transcription so the workflow treats both the same."""
+    clean = text.strip()
+    words = len(clean.split())
+    if words < MIN_SPEECH_WORDS:
+        return _fail(ErrorCode.NO_SPEECH, f"only {words} words of pasted text")
+    return {
+        "ok": True,
+        "title": (title or "").strip(),
+        "caption": "",
+        "uploader": "",
+        "duration": None,
+        "thumbnail": None,
+        "language": None,
+        "transcript": clean,
+        "wordCount": words,
+        "noSpeech": False,
+    }
 
 
 class EmbedIn(BaseModel):
@@ -94,6 +117,10 @@ def _fail(code: ErrorCode, detail: str = "") -> dict:
 @app.post("/transcribe")
 async def transcribe(body: TranscribeIn, x_worker_token: str | None = Header(None)) -> dict:
     _check_token(x_worker_token)
+    if body.text and body.text.strip():
+        return pasted_text_result(body.text, body.title)
+    if not body.url or len(body.url) < 8:
+        return _fail(ErrorCode.INVALID_URL, body.url or "")
     async with _transcribe_slots:
         try:
             dl = await downloader.download(body.url, MEDIA_DIR)

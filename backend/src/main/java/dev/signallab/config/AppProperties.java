@@ -15,7 +15,13 @@ public record AppProperties(
 
     public record Cors(List<String> allowedOrigins) {}
 
-    public record Ingest(String n8nWebhookUrl, String callbackBaseUrl, Duration timeout, String allowedUrlPattern) {}
+    public record Ingest(
+            String n8nWebhookUrl,
+            String callbackBaseUrl,
+            Duration timeout,
+            String allowedUrlPattern,
+            String scriptWebhookUrl,
+            Duration scriptTimeout) {}
 
     public record Worker(String url, String token) {}
 

@@ -26,7 +26,7 @@
           "responseCode": 202
         }
       },
-      "notes": "Spring POSTs {reelId, url, callbackUrl, callbackToken}. Responds 202 immediately; the result goes to callbackUrl."
+      "notes": "Spring POSTs {reelId, url, text, title, callbackUrl, callbackToken}. text is set for pasted notes (no download). Responds 202 immediately; the result goes to callbackUrl."
     },
     {
       "id": "6b0d3c0e-0002-4a51-9a1a-5e2f1d000002",
@@ -39,7 +39,9 @@
         "assignments": {
           "assignments": [
             { "id": "c01", "name": "reelId", "type": "string", "value": "={{ $json.body.reelId }}" },
-            { "id": "c02", "name": "url", "type": "string", "value": "={{ $json.body.url }}" },
+            { "id": "c02", "name": "url", "type": "string", "value": "={{ $json.body.url || '' }}" },
+            { "id": "c13", "name": "text", "type": "string", "value": "={{ $json.body.text || '' }}" },
+            { "id": "c14", "name": "title", "type": "string", "value": "={{ $json.body.title || '' }}" },
             { "id": "c03", "name": "callbackUrl", "type": "string", "value": "={{ $json.body.callbackUrl }}" },
             { "id": "c04", "name": "callbackToken", "type": "string", "value": "={{ $json.body.callbackToken }}" },
             { "id": "c05", "name": "workerUrl", "type": "string", "value": "={{ $env.WORKER_URL || 'http://worker:8001' }}" },
@@ -75,12 +77,12 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ url: $json.url }) }}",
+        "jsonBody": "={{ JSON.stringify($json.text ? { text: $json.text, title: $json.title } : { url: $json.url }) }}",
         "options": {
           "timeout": 900000
         }
       },
-      "notes": "Media worker: downloads the reel with yt-dlp and transcribes it with faster-whisper. Returns {ok:false, error:{code,message}} for private reels, music-only audio, etc."
+      "notes": "Media worker: downloads the video (Instagram, YouTube, TikTok) with yt-dlp and transcribes it with faster-whisper. Pasted text skips straight through. Returns {ok:false, error:{code,message}} for private reels, music-only audio, etc."
     },
     {
       "id": "6b0d3c0e-0004-4a51-9a1a-5e2f1d000004",
@@ -129,7 +131,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "// Pick a provider (Ollama -> Anthropic -> OpenAI -> heuristic) and build the request.\nconst cfg = $('Config').first().json;\nconst tr = $('Transcribe (yt-dlp + Whisper)').first().json;\nconst probe = $input.first().json || {};\n\nconst SYSTEM = `You turn transcripts of short tech videos (Instagram reels) into study notes.\nReturn ONLY a JSON object, no prose, matching exactly this shape:\n{\n  \"title\": \"short descriptive title, max 80 chars\",\n  \"summary\": \"3-5 sentence recap of what the video teaches\",\n  \"concepts\": [{\"name\": \"concept\", \"explanation\": \"one sentence\"}],\n  \"codeSnippets\": [{\"language\": \"python\", \"code\": \"...\", \"description\": \"what it does\"}],\n  \"steps\": [\"ordered step the viewer should follow\"],\n  \"links\": [{\"url\": \"https://...\", \"label\": \"what it is\"}],\n  \"topics\": [\"2-6 broad lowercase topics, e.g. 'react', 'system design', 'llms'\"]\n}\nRules:\n- Only include code that is actually shown or dictated; make it runnable when the intent is clear.\n- Only include links that are explicitly mentioned. Never invent URLs.\n- Use empty arrays when something is absent.\n- If the transcript is thin, lean on the caption.`;\n\nconst parts = [];\nif (tr.title) parts.push(`VIDEO TITLE: ${String(tr.title).slice(0, 200)}`);\nif (tr.caption) parts.push(`CAPTION:\\n${String(tr.caption).slice(0, 2000)}`);\nparts.push(`TRANSCRIPT:\\n${String(tr.transcript || '').slice(0, 12000) || '(no speech detected)'}`);\nconst user = parts.join('\\n\\n');\n\nconst models = Array.isArray(probe.models) ? probe.models.map(m => m.model || m.name || '') : [];\nconst base = cfg.ollamaModel.split(':')[0];\nconst ollamaReady = models.some(n => n === cfg.ollamaModel || n.split(':')[0] === base);\nconst ollamaNote = probe.error ? 'ollama unreachable' : (ollamaReady ? 'ollama ready' : `ollama up but ${cfg.ollamaModel} not pulled`);\n\nconst want = cfg.llmProvider;\nlet provider = 'heuristic';\nif ((want === 'auto' || want === 'ollama') && ollamaReady) provider = 'ollama';\nelse if ((want === 'auto' || want === 'anthropic') && cfg.hasAnthropic) provider = 'anthropic';\nelse if ((want === 'auto' || want === 'openai') && cfg.hasOpenAI) provider = 'openai';\n\nlet llmUrl = null, llmBody = null, model = null;\nif (provider === 'ollama') {\n  model = cfg.ollamaModel;\n  llmUrl = `${cfg.ollamaUrl}/api/chat`;\n  llmBody = { model, stream: false, format: 'json', options: { temperature: 0.2, num_ctx: 8192 },\n    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };\n} else if (provider === 'anthropic') {\n  model = cfg.anthropicModel;\n  llmUrl = 'https://api.anthropic.com/v1/messages';\n  llmBody = { model, max_tokens: 4096, system: SYSTEM, messages: [{ role: 'user', content: user }] };\n} else if (provider === 'openai') {\n  model = cfg.openaiModel;\n  llmUrl = 'https://api.openai.com/v1/chat/completions';\n  llmBody = { model, temperature: 0.2, response_format: { type: 'json_object' },\n    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };\n}\n\nreturn [{ json: { provider, model, llmUrl, llmBody, ollamaNote } }];"
+        "jsCode": "// Pick a provider (Ollama -> Anthropic -> OpenAI -> heuristic) and build the request.\nconst cfg = $('Config').first().json;\nconst tr = $('Transcribe (yt-dlp + Whisper)').first().json;\nconst probe = $input.first().json || {};\n\nconst SYSTEM = `You turn transcripts of tech videos (reels, shorts, YouTube) or pasted notes into study notes.\nReturn ONLY a JSON object, no prose, matching exactly this shape:\n{\n  \"title\": \"short descriptive title, max 80 chars\",\n  \"summary\": \"3-5 sentence recap of what the video teaches\",\n  \"concepts\": [{\"name\": \"concept\", \"explanation\": \"one sentence\"}],\n  \"codeSnippets\": [{\"language\": \"python\", \"code\": \"...\", \"description\": \"what it does\"}],\n  \"steps\": [\"ordered step the viewer should follow\"],\n  \"links\": [{\"url\": \"https://...\", \"label\": \"what it is\"}],\n  \"topics\": [\"2-6 broad lowercase topics, e.g. 'react', 'system design', 'llms'\"]\n}\nRules:\n- Only include code that is actually shown or dictated; make it runnable when the intent is clear.\n- Only include links that are explicitly mentioned. Never invent URLs.\n- Use empty arrays when something is absent.\n- If the transcript is thin, lean on the caption.`;\n\nconst parts = [];\nif (tr.title) parts.push(`VIDEO TITLE: ${String(tr.title).slice(0, 200)}`);\nif (tr.caption) parts.push(`CAPTION:\\n${String(tr.caption).slice(0, 2000)}`);\nparts.push(`TRANSCRIPT:\\n${String(tr.transcript || '').slice(0, 12000) || '(no speech detected)'}`);\nconst user = parts.join('\\n\\n');\n\nconst models = Array.isArray(probe.models) ? probe.models.map(m => m.model || m.name || '') : [];\nconst base = cfg.ollamaModel.split(':')[0];\nconst ollamaReady = models.some(n => n === cfg.ollamaModel || n.split(':')[0] === base);\nconst ollamaNote = probe.error ? 'ollama unreachable' : (ollamaReady ? 'ollama ready' : `ollama up but ${cfg.ollamaModel} not pulled`);\n\nconst want = cfg.llmProvider;\nlet provider = 'heuristic';\nif ((want === 'auto' || want === 'ollama') && ollamaReady) provider = 'ollama';\nelse if ((want === 'auto' || want === 'anthropic') && cfg.hasAnthropic) provider = 'anthropic';\nelse if ((want === 'auto' || want === 'openai') && cfg.hasOpenAI) provider = 'openai';\n\nlet llmUrl = null, llmBody = null, model = null;\nif (provider === 'ollama') {\n  model = cfg.ollamaModel;\n  llmUrl = `${cfg.ollamaUrl}/api/chat`;\n  llmBody = { model, stream: false, format: 'json', options: { temperature: 0.2, num_ctx: 8192 },\n    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };\n} else if (provider === 'anthropic') {\n  model = cfg.anthropicModel;\n  llmUrl = 'https://api.anthropic.com/v1/messages';\n  llmBody = { model, max_tokens: 4096, system: SYSTEM, messages: [{ role: 'user', content: user }] };\n} else if (provider === 'openai') {\n  model = cfg.openaiModel;\n  llmUrl = 'https://api.openai.com/v1/chat/completions';\n  llmBody = { model, temperature: 0.2, response_format: { type: 'json_object' },\n    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };\n}\n\nreturn [{ json: { provider, model, llmUrl, llmBody, ollamaNote } }];"
       }
     },
     {

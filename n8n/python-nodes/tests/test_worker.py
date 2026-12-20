@@ -30,3 +30,22 @@ async def test_hashing_embedder_is_normalised_and_deterministic():
     assert a.shape == (384,)
     assert np.isclose(np.linalg.norm(a), 1.0)
     assert np.allclose(a, b)
+
+
+def test_pasted_text_is_shaped_like_a_transcript():
+    from signallab_worker.app import pasted_text_result
+
+    text = "  Docker volumes keep your Postgres data safe when containers restart.  "
+    out = pasted_text_result(text, "Volumes")
+    assert out["ok"] is True
+    assert out["title"] == "Volumes"
+    assert out["transcript"].startswith("Docker volumes")
+    assert out["noSpeech"] is False
+
+
+def test_pasted_text_too_short_fails_cleanly():
+    from signallab_worker.app import pasted_text_result
+
+    out = pasted_text_result("too short", None)
+    assert out["ok"] is False
+    assert out["error"]["code"] == "no_speech"

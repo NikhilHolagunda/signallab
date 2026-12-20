@@ -110,6 +110,7 @@ export interface NodeDetail {
     degraded?: boolean;
     noSpeech?: boolean;
     errorDetail?: string;
+    pastedText?: string;
     // github
     fullName?: string;
     stars?: number;
@@ -142,6 +143,32 @@ export interface ReelAccepted {
   id: string;
   status: NodeStatus;
   duplicate: boolean;
+}
+
+export interface ScriptSource {
+  id: string;
+  title: string;
+}
+
+export interface ScriptSummary {
+  id: string;
+  title: string;
+  provider: string;
+  degraded: boolean;
+  sourceCount: number;
+  createdAt: string;
+}
+
+export interface ScriptDetail {
+  id: string;
+  title: string;
+  body: string;
+  sources: ScriptSource[];
+  provider: string;
+  model: string | null;
+  degraded: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ImportResult {

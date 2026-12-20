@@ -45,6 +45,10 @@ public class ReelController {
     public record ReelCreateRequest(
             @NotBlank @Size(max = 2000) String url) {}
 
+    public record TextCreateRequest(
+            @Size(max = 300) String title,
+            @NotBlank @Size(max = 50_000) String text) {}
+
     public record ReelUpdateRequest(
             @NotBlank @Size(max = 300) String title) {}
 
@@ -53,6 +57,14 @@ public class ReelController {
     @Operation(summary = "Submit a reel URL; ingestion runs asynchronously in n8n")
     public ReelService.Accepted create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ReelCreateRequest req) {
         return reels.submit(CurrentUser.id(jwt), req.url());
+    }
+
+    @PostMapping("/reels/text")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Submit pasted notes or a transcript; same pipeline without the download")
+    public ReelService.Accepted createFromText(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody TextCreateRequest req) {
+        return reels.submitText(CurrentUser.id(jwt), req.title(), req.text());
     }
 
     @GetMapping("/reels")

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Loader2, LogOut, Plus, RotateCw, Search, Settings, X } from "lucide-react";
+import { AlertTriangle, Clapperboard, Loader2, LogOut, Plus, RotateCw, Search, Settings, X } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { useSignal } from "@/components/providers/signal-provider";
@@ -67,6 +67,11 @@ function TopActions() {
         <Search className="text-cyan" />
         <span className="hidden text-muted sm:inline">Search everything</span>
         <span className="kbd ml-auto hidden sm:inline">⌘K</span>
+      </Button>
+      <Button asChild variant="glass">
+        <Link href="/studio">
+          <Clapperboard className="text-cyan" /> <span className="hidden sm:inline">Studio</span>
+        </Link>
       </Button>
       <Button variant="neon" onClick={() => openAdd("reel")}>
         <Plus /> <span className="hidden sm:inline">Add reel</span>

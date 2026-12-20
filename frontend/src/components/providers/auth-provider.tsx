@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session.set(null);
       setUser(null);
       setStatus("anonymous");
-      if (pathname?.startsWith("/app")) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      if (pathname?.startsWith("/app") || pathname?.startsWith("/studio")) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     });
   }, [pathname, router]);
 
@@ -90,7 +90,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   React.useEffect(() => {
-    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname ?? "/app")}`);
+    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname ?? "/studio")}`);
   }, [status, router, pathname]);
 
   if (status !== "authenticated") {
