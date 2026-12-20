@@ -3,7 +3,7 @@ package dev.signallab.reel;
 import dev.signallab.common.ApiException;
 import dev.signallab.common.Hashing;
 import dev.signallab.config.AppProperties;
-import dev.signallab.ingest.N8nClient;
+import dev.signallab.ingest.IngestPipeline;
 import dev.signallab.node.Node;
 import dev.signallab.node.NodeKind;
 import dev.signallab.node.NodeRepository;
@@ -22,13 +22,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClientException;
 
 /**
- * Reel lifecycle: QUEUED -> PROCESSING (n8n accepted) -> DONE | FAILED.
+ * Reel lifecycle: QUEUED -> PROCESSING (background job started) -> DONE | FAILED.
  *
  * <p>Deliberately not one big transaction: the node + its callback token must be committed
- * <em>before</em> n8n is called, because n8n may call back faster than we return.
+ * <em>before</em> the background job starts, because it may finish faster than we return.
  */
 @Service
 public class ReelService {
@@ -71,13 +70,13 @@ public class ReelService {
 
     private final NodeRepository nodes;
     private final NodeService nodeService;
-    private final N8nClient n8n;
+    private final IngestPipeline pipeline;
     private final Pattern allowed;
 
-    public ReelService(NodeRepository nodes, NodeService nodeService, N8nClient n8n, AppProperties props) {
+    public ReelService(NodeRepository nodes, NodeService nodeService, IngestPipeline pipeline, AppProperties props) {
         this.nodes = nodes;
         this.nodeService = nodeService;
-        this.n8n = n8n;
+        this.pipeline = pipeline;
         String pattern = props.ingest().allowedUrlPattern();
         this.allowed = Pattern.compile(
                 pattern == null || pattern.isBlank() ? DEFAULT_ALLOWED : pattern, Pattern.CASE_INSENSITIVE);
@@ -152,23 +151,21 @@ public class ReelService {
         return new Accepted(n.getId(), n.getStatus(), false);
     }
 
-    /** Mint a one-time callback token, persist it, then hand the job to n8n. */
+    /** Mint a one-time callback token, persist it, then start the background job. */
     private Node dispatch(Node n) {
         String token = Hashing.randomToken();
         n.markProcessing(Hashing.sha256Hex(token));
         n = nodes.save(n);
         try {
             if (n.getData().get(PASTED_TEXT) instanceof String text) {
-                n8n.startTextIngest(n.getId(), text, n.getTitle(), token);
+                pipeline.startTextIngest(n.getId(), text, n.getTitle(), token);
             } else {
-                n8n.startIngest(n.getId(), n.getUrl(), token);
+                pipeline.startIngest(n.getId(), n.getUrl(), token);
             }
-            log.info("Reel {} handed to n8n", n.getId());
-        } catch (RestClientException e) {
-            log.warn("n8n rejected/unreachable for reel {}: {}", n.getId(), e.getMessage());
-            n.fail(
-                    "orchestrator_unavailable",
-                    "n8n didn't accept the job. Is n8n running and the 'SignalLab · Ingest reel' workflow active?");
+            log.info("Reel {} processing started", n.getId());
+        } catch (RuntimeException e) {
+            log.warn("Couldn't start processing reel {}: {}", n.getId(), e.getMessage());
+            n.fail("pipeline_unavailable", "Couldn't start processing. Try again in a moment.");
             n = nodes.save(n);
         }
         return n;

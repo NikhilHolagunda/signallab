@@ -8,8 +8,8 @@ Endpoints
     POST /embed        {texts}  -> {model, dim, vectors}
 
 /transcribe never raises for expected failures (private reel, music-only, ...):
-it returns HTTP 200 with ok=false and a stable error code so the n8n workflow
-can branch on it with a plain IF node.
+it returns HTTP 200 with ok=false and a stable error code the backend shows
+to the user.
 """
 
 from __future__ import annotations

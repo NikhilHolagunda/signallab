@@ -165,7 +165,7 @@ function JobsTicker() {
                   {job.title}
                 </button>
                 <span className="ml-auto shrink-0 font-mono text-[10px] uppercase text-dim">
-                  {failed ? "failed" : `n8n · ${timeAgo(job.updatedAt)}`}
+                  {failed ? "failed" : `processing · ${timeAgo(job.updatedAt)}`}
                 </span>
               </div>
               {failed ? (

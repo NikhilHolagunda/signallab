@@ -10,14 +10,14 @@
 |---|---|
 | ![Studio](docs/studio.png) | ![Script editor](docs/script.png) |
 
-How it works: paste a link. An **n8n** workflow downloads it, transcribes it with **Whisper**, has a **local LLM** (Ollama) pull out concepts, steps, links and code, and embeds the result. A **Spring Boot** API stores it per-user in **Postgres + pgvector**, links it to similar reels, your **GitHub stars**, and topic hubs — and a **Next.js + Three.js** app renders the whole thing as a 3D force-directed knowledge graph whose clusters show what you actually keep coming back to.
+How it works: paste a link. The **Spring Boot** API runs a background job: the Python **media worker** downloads it with **yt-dlp** and transcribes it with **Whisper**, a **local LLM** (Ollama, or Claude / OpenAI if you add a key) pulls out concepts, steps, links and code, and **MiniLM** embeds the notes. Everything is stored per user in **Postgres + pgvector**, linked to similar ideas, your **GitHub stars** and topic hubs, and a **Next.js + Three.js** 3D map shows the topics you keep coming back to.
 
 | | |
 |---|---|
 | ![Landing](docs/landing.jpg) | ![Graph](docs/graph.jpg) |
 | ![Node recap](docs/node-sheet.jpg) | ![Semantic search](docs/search.jpg) |
 
-<!-- TODO: demo GIF — add reel → n8n job ticker → node appears → click → recap -->
+<!-- TODO: demo GIF: save link -> notes appear -> tick ideas -> script -> MP4 -->
 > 🎬 _Demo GIF coming soon._ Screenshots above are from a real local run (the recap was produced by a 1.5B test model; the default `llama3.1:8b` writes much richer notes).
 
 ---
@@ -41,7 +41,6 @@ Open **http://localhost:3000**, create an account, and you land in the studio. S
 |---|---|
 | App | http://localhost:3000 |
 | API docs (Swagger) | http://localhost:8080/swagger-ui.html |
-| n8n editor | http://localhost:5678 (create an owner account on first visit) |
 
 > **Instagram needs a session.** Most reels require login for yt-dlp. Export your browser's cookies to `infra/secrets/cookies.txt` and set `YTDLP_COOKIES_FILE=/secrets/cookies.txt` in `.env`. Otherwise reels fail with a clear "set cookies" message and a retry button.
 >
@@ -52,19 +51,16 @@ Open **http://localhost:3000**, create an account, and you land in the studio. S
 ```mermaid
 flowchart LR
     subgraph Browser
-        UI["Next.js 15<br/>react-three-fiber graph<br/>⌘K palette"]
+        UI["Next.js 15<br/>Studio + 3D map"]
     end
 
     subgraph API["Spring Boot 3.5 · Java 21"]
         AUTH["/api/auth<br/>JWT + rotating refresh cookie"]
         REELS["/api/reels"]
+        JOB[["IngestPipeline<br/>(background job)"]]
+        SCRIPTS["/api/scripts"]
         GRAPH["/api/graph · /api/search"]
-        GH["/api/import/github"]
         SWEEP[["timeout sweeper"]]
-    end
-
-    subgraph N8N["n8n 2.x"]
-        WF["Ingest reel workflow"]
     end
 
     subgraph Worker["media worker (Python)"]
@@ -74,17 +70,15 @@ flowchart LR
 
     LLM{{"Ollama · Anthropic · OpenAI<br/>(auto-detected)"}}
     PG[("Postgres 16<br/>+ pgvector")]
-    GHAPI[(GitHub API)]
 
     UI -- "/api/* (same-origin rewrite)" --> API
-    REELS -- "1 · webhook {url, callbackToken}" --> WF
-    WF -- "2" --> TR
-    WF -- "3" --> LLM
-    WF -- "4" --> EMB
-    WF -- "5 · callback + X-Ingest-Token" --> REELS
+    REELS -- "1 · start job" --> JOB
+    JOB -- "2" --> TR
+    JOB -- "3 · notes" --> LLM
+    JOB -- "4" --> EMB
+    JOB -- "5 · store" --> PG
+    SCRIPTS -- "write script" --> LLM
     API --> PG
-    GH --> GHAPI
-    GH --> EMB
     GRAPH -- "query embedding" --> EMB
     SWEEP -. "fail stuck jobs" .-> PG
 ```
@@ -93,19 +87,19 @@ flowchart LR
 sequenceDiagram
     participant U as Browser
     participant S as Spring API
-    participant N as n8n
+    participant J as Background job (in Spring)
     participant W as Worker
     participant L as LLM
     U->>S: POST /api/reels {url}  (Bearer JWT)
-    S->>S: validate, dedupe, mint one-time token (hash stored)
-    S->>N: POST /webhook/signallab-ingest
+    S->>S: validate, dedupe, mint one-time job token (hash stored)
+    S->>J: start
     S-->>U: 202 {id, status: processing}
-    N->>W: /transcribe (yt-dlp → Whisper)
-    N->>L: extract {title, summary, concepts, codeSnippets, steps, links, topics}
-    N->>W: /embed → 384-d vector
-    N->>S: POST /api/reels/{id}/ingested (X-Ingest-Token)
-    S->>S: store extraction + pgvector embedding, link topics
-    U->>S: GET /api/jobs (poll) → GET /api/graph
+    J->>W: /transcribe (yt-dlp → Whisper)
+    J->>L: extract {title, summary, concepts, codeSnippets, steps, links, topics}
+    J->>W: /embed → 384-d vector
+    J->>S: complete(id, token, result)
+    S->>S: store notes + pgvector embedding, link topics
+    U->>S: GET /api/reels (poll) → tick ideas → POST /api/scripts
 ```
 
 ### Repo layout
@@ -113,42 +107,38 @@ sequenceDiagram
 ```
 backend/    Spring Boot API (Gradle, Java 21)      → backend/src/main/java/dev/signallab
 frontend/   Next.js 15 app                         → frontend/README.md
-n8n/        workflows/ingest-reel.json + python-nodes/ (media worker)   → n8n/README.md
-infra/      docker-compose.yml, Dockerfiles, n8n entrypoint, DB init     → infra/README.md
+worker/     Python media worker (yt-dlp, faster-whisper, MiniLM) behind HTTP
+infra/      docker-compose.yml, Dockerfiles                → infra/README.md
 ```
 
-## The n8n workflow
+## The pipeline
 
-The pipeline is a real, importable n8n workflow — [`n8n/workflows/ingest-reel.json`](n8n/workflows/ingest-reel.json):
+`IngestPipeline` (backend, `dev.signallab.ingest`) runs each job on a virtual thread:
 
-`Webhook → Config → Transcribe → Transcribed? → Detect Ollama → Build LLM request → Has LLM? → Call LLM → Parse extraction → Embed → Callback to Spring` (with a failure branch that reports `{status: "failed", error: {code, message}}`).
+`transcribe (worker) → notes (LLM) → embed (worker) → store`, with failures reported as `{code, message}` the UI shows next to a retry button.
 
-- **Auto-loaded:** the n8n container imports and publishes it on every start, so the repo stays the source of truth.
-- **Provider detection:** Ollama if reachable with the model pulled → Anthropic → OpenAI → keyword heuristic (flagged *degraded* in the UI).
-- **Secrets hygiene:** API keys are only read in HTTP header expressions, never copied into items, so they don't land in execution logs.
-- **Safe handoff:** Spring mints a one-time token per job (stored hashed); the callback must present it; it's cleared on completion so replays get `403`. A sweeper fails jobs that never call back.
-- **Why a worker sidecar:** yt-dlp/Whisper/MiniLM run in a Python service the workflow calls over HTTP, instead of Execute Command nodes (Alpine n8n can't install faster-whisper/torch, and n8n 2.x disables Execute Command by default).
-
-Full node-by-node details and the callback contract: **[n8n/README.md](n8n/README.md)**.
+- **Provider detection:** Ollama if reachable with the model pulled → Anthropic → OpenAI (only with API keys) → keyword notes, flagged *degraded* in the UI. The script writer uses the same order and falls back to a starter template.
+- **Tolerant parsing:** model answers are read as the first JSON object, with code fences and trailing commas cleaned up.
+- **Safe finish:** each job gets a one-time token (stored hashed) that's cleared when the job ends, so a job the timeout sweeper already failed can't be overwritten by a late result.
+- **Why a worker sidecar:** yt-dlp/Whisper/MiniLM need Python and torch; the backend calls them over HTTP.
 
 ## API
 
-All endpoints except auth and the n8n callback need `Authorization: Bearer <access token>`. Errors are `application/problem+json` with a stable `code`.
+All endpoints except auth need `Authorization: Bearer <access token>`. Errors are `application/problem+json` with a stable `code`.
 
 | Method | Path | |
 |---|---|---|
 | `POST` | `/api/auth/register` · `/login` | → `{accessToken, expiresAt, user}` + httpOnly `sl_refresh` cookie |
 | `POST` | `/api/auth/refresh` · `/logout` | rotate / revoke the refresh cookie |
 | `GET` | `/api/auth/me` | current user |
-| `POST` | `/api/reels` | `{url}` → `202 {id, status, duplicate}`; starts the n8n job |
+| `POST` | `/api/reels` | `{url}` → `202 {id, status, duplicate}`; starts the background job |
 | `GET` | `/api/reels` · `/api/reels/{id}` | list · detail (extraction, transcript, related nodes) |
 | `POST` | `/api/reels/text` | `{title?, text}` → same pipeline for pasted notes (no download) |
-| `POST` | `/api/scripts` | `{nodeIds[1-5], title?, angle?}` → `201` script (n8n "Write video script"; template fallback) |
+| `POST` | `/api/scripts` | `{nodeIds[1-5], title?, angle?}` → `201` script (LLM; starter template without one) |
 | `GET` · `PUT` · `DELETE` | `/api/scripts` · `/api/scripts/{id}` | list · get · edit `{title, body}` · delete |
 | `GET` | `/api/scripts/{id}/download` | the script as a `.txt` file |
 | `PATCH` · `DELETE` | `/api/reels/{id}` | rename · delete |
 | `POST` | `/api/reels/{id}/retry` | re-run a failed/finished reel |
-| `POST` | `/api/reels/{id}/ingested` | **n8n callback** (`X-Ingest-Token`) |
 | `GET` | `/api/jobs` | in-flight reels + recent failures |
 | `GET` | `/api/nodes/{id}` · `/recap.md` · `DELETE` | any node kind; one-page Markdown recap |
 | `GET` | `/api/graph?threshold=&maxNeighbors=` | nodes, links (`similar` · `has_topic`), clusters |
@@ -167,32 +157,32 @@ All endpoints except auth and the n8n callback need `Authorization: Bearer <acce
 ## Local development (without containers for the app)
 
 ```bash
-docker compose up -d postgres worker n8n        # infra only
+docker compose up -d postgres worker            # infra only
 cd backend && ./gradlew bootRun                 # :8080 (reads DATABASE_URL etc. from env; see .env.example)
 cd frontend && npm install && npm run dev       # :3000, proxies /api to :8080
 ```
 
-When the backend runs on the host, n8n calls it back via `INGEST_CALLBACK_BASE_URL=http://host.docker.internal:8080` (the default).
+When the backend runs on the host it reaches Ollama at `http://localhost:11434` and the worker at `http://localhost:8001` (the defaults).
 
 ## Tests & CI
 
 ```bash
-cd backend && ./gradlew build          # spotless + 15 JUnit tests on a real pgvector container (Testcontainers)
+cd backend && ./gradlew build          # spotless + JUnit tests on a real pgvector container (Testcontainers)
 cd frontend && npm run lint && npm run build
-cd n8n/python-nodes && pytest -q       # worker unit tests (no models needed)
+cd worker && pytest -q                 # worker unit tests (no models needed)
 ```
 
-Backend tests cover: register/login/refresh rotation/reuse detection/logout, problem+json validation errors, 401s, the full ingest handshake (mocked n8n → callback → stored embedding → graph → recap), single-use callback tokens, cross-user isolation (read, delete, search), n8n-down handling, and the 501 stub. GitHub Actions runs all three suites plus a structural check of the n8n workflow JSON on every push and PR.
+Backend tests cover: register/login/refresh rotation/reuse detection/logout, problem+json validation errors, 401s, the ingest flow (job → stored embedding → graph → recap), single-use job tokens, YouTube/TikTok/pasted-text input, the pipeline's LLM, no-LLM and failure paths, notes parsing, video scripts (LLM draft, template fallback, edit, download), cross-user isolation, and the 501 stub. GitHub Actions runs all three suites on every push and PR.
 
 ## What's live vs stubbed
 
-**Live, verified end to end** (both host-run and fully containerized): auth with rotating refresh cookies → add reel → n8n (yt-dlp → Whisper → Ollama → MiniLM) → callback → pgvector → 3D graph → click → recap sheet; failure and no-LLM branches; GitHub star import; ⌘K semantic search; topic hubs + clusters; settings/profile; recap.md download.
+**Live, verified end to end** (both host-run and fully containerized): auth with rotating refresh cookies → add reel → background job (yt-dlp → Whisper → Ollama → MiniLM) → pgvector → 3D graph → click → recap sheet; failure and no-LLM branches; GitHub star import; ⌘K semantic search; topic hubs + clusters; settings/profile; recap.md download.
 
 **Stubbed / not yet:**
 
 - [ ] `/api/settings/api-keys` → **501** (personal access tokens, per-user LLM keys)
 - [ ] Running extracted code in a sandbox (snippets are shown with copy; no ▶ Run yet)
-- [ ] Live progress per pipeline stage (the UI shows "processing" until the single callback)
+- [ ] Live progress per pipeline stage (the UI shows "processing" until the job ends)
 - [ ] Reading-list import (dropped from the API in this rewrite)
 - [ ] Email verification / password reset, rate limiting
 - [ ] ANN index (HNSW) — exact per-user scans are fine at personal scale
@@ -207,7 +197,7 @@ Everything lives in [`.env.example`](.env.example) with comments. The ones you'l
 | `JWT_SECRET` | — | **required**, ≥ 32 bytes |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `host.docker.internal:11434` / `llama3.1:8b` | native Ollama on the host |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | — | cloud fallback when Ollama isn't reachable |
-| `LLM_PROVIDER` | `auto` | force `ollama` · `anthropic` · `openai` · `heuristic` |
+| `LLM_PROVIDER` | `auto` | force `ollama` · `anthropic` · `openai` (anything else = no LLM) |
 | `YTDLP_COOKIES_FILE` | — | `/secrets/cookies.txt` for Instagram |
 | `WHISPER_MODEL` | `small` | `tiny` → `large-v3` |
 | `GITHUB_TOKEN` | — | lifts the 60 req/h GitHub limit |
@@ -215,14 +205,14 @@ Everything lives in [`.env.example`](.env.example) with comments. The ones you'l
 
 ## Troubleshooting
 
-- **"n8n didn't accept the job"** — n8n was restarting; hit retry. Check `docker compose logs n8n` for `Publishing workflow`.
+- **"The media worker could not be reached"** — the worker was still starting; hit retry. Check `docker compose logs worker`.
 - **Reels fail with "logged-in session"** — set `YTDLP_COOKIES_FILE` (see above).
-- **Recaps marked "degraded"** — no LLM was reachable from the n8n container. With native Ollama, make sure it listens on all interfaces (`OLLAMA_HOST=0.0.0.0`).
+- **Recaps marked "degraded"** — no LLM was reachable from the backend container. With native Ollama, make sure it listens on all interfaces (`OLLAMA_HOST=0.0.0.0`).
 - **Docker build fails with `invalid file request` on Windows** — the repo is in a OneDrive-synced folder and some files are cloud placeholders. Mark the folder "Always keep on this device" or clone outside OneDrive.
 
 ## Why I built this
 
-I save a ridiculous number of tech reels, star repos I never open again, and keep a reading list that only grows. It all *feels* like learning, but mostly it's hoarding — and none of it talks to each other. SignalLab turns that pile into something I can use: every saved reel becomes a searchable recap with the code pulled out, and the 3D map shows me, without flattery, which topics I keep coming back to. It's also a deliberate tour of the stack I work in — Spring Boot and Postgres doing the serious parts, n8n orchestrating the messy pipeline, local LLMs and embeddings doing the thinking, and real-time 3D on the web making it worth opening.
+I save a ridiculous number of tech reels, star repos I never open again, and keep a reading list that only grows. It all *feels* like learning, but mostly it's hoarding — and none of it talks to each other. SignalLab turns that pile into something I can use: every saved video becomes a searchable recap with the code pulled out, a few of them become my next video script, and the 3D map shows me, without flattery, which topics I keep coming back to. It's also a deliberate tour of the stack I work in — Spring Boot and Postgres doing the serious parts and running the pipeline, local LLMs and embeddings doing the thinking, and real-time 3D on the web making it worth opening.
 
 ## License
 

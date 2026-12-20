@@ -52,7 +52,7 @@ jobs:
       - run: npm run build
 
   worker:
-    name: media worker + n8n workflow
+    name: media worker
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,22 +60,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Lint + unit tests (no models needed)
-        working-directory: n8n/python-nodes
+        working-directory: worker
         run: |
           pip install ruff pytest pytest-asyncio numpy pydantic fastapi yt-dlp
           ruff check signallab_worker tests
           pytest -q
-      - name: Validate n8n workflow JSON
-        run: |
-          python - <<'PY'
-          import glob, json
-          for path in sorted(glob.glob("n8n/workflows/*.json")):
-              wf = json.load(open(path))
-              names = {n["name"] for n in wf["nodes"]}
-              for src, conn in wf["connections"].items():
-                  assert src in names, f"{path}: unknown source node {src}"
-                  for branch in conn["main"]:
-                      for edge in branch:
-                          assert edge["node"] in names, f"{path}: {src} -> unknown {edge['node']}"
-              print(f"ok {path}: {len(names)} nodes, {len(wf['connections'])} connections")
-          PY

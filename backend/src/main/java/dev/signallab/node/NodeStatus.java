@@ -4,9 +4,9 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Locale;
 
 public enum NodeStatus {
-    /** Created, n8n not yet notified. */
+    /** Created, processing not started yet. */
     QUEUED,
-    /** n8n accepted the job; waiting for the callback. */
+    /** Being transcribed and turned into notes in the background. */
     PROCESSING,
     DONE,
     FAILED;

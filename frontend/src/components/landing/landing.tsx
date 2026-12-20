@@ -90,7 +90,7 @@ function Hero({ authed }: { authed: boolean }) {
     <section className="mx-auto grid min-h-dvh max-w-6xl items-center gap-12 px-6 pb-16 pt-32 lg:grid-cols-[1.05fr_1fr]">
       <div>
         <motion.p {...reveal} className="label mb-5 text-cyan/80">
-          local-first · n8n-orchestrated · pgvector
+          local-first · Spring Boot · pgvector
         </motion.p>
         <motion.h1
           {...reveal}
@@ -151,8 +151,8 @@ function Hero({ authed }: { authed: boolean }) {
 }
 
 const STEPS = [
-  { icon: Sparkles, title: "Paste a reel", body: "POST /api/reels. Spring validates it, mints a one-time callback token and hands the job to n8n." },
-  { icon: Workflow, title: "n8n orchestrates", body: "yt-dlp downloads, Whisper transcribes, a local Ollama model (or Claude / OpenAI) extracts concepts, steps and code." },
+  { icon: Sparkles, title: "Paste a link", body: "YouTube, TikTok, Instagram or your own notes. Spring validates it and starts a background job." },
+  { icon: Workflow, title: "Notes, automatically", body: "yt-dlp downloads, Whisper transcribes, a local Ollama model (or Claude / OpenAI) pulls out concepts, steps and code." },
   { icon: Boxes, title: "Embedded in pgvector", body: "MiniLM embeddings land in Postgres. Similar ideas link up; topics become hubs; clusters emerge." },
   { icon: Search, title: "Explore & search", body: "Fly through the 3D graph, open any node's recap, or hit ⌘K and search by meaning." },
 ];

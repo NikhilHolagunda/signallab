@@ -1,5 +1,5 @@
 # Media worker: yt-dlp + faster-whisper + sentence-transformers behind FastAPI.
-# Build context: n8n/python-nodes
+# Build context: worker/
 FROM python:3.12-slim
 
 RUN apt-get update \

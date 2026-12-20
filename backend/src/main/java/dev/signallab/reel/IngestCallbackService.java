@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Applies an n8n ingest result to a reel node. */
+/** Applies a finished ingest job (from {@link dev.signallab.ingest.IngestPipeline}) to a reel node. */
 @Service
 public class IngestCallbackService {
 
@@ -63,13 +63,15 @@ public class IngestCallbackService {
             }
             n.setData(data);
             n.fail(code, truncate(message, 1000));
-            log.info("Reel {} failed in n8n: {}", reelId, code);
+            log.info("Reel {} failed: {}", reelId, code);
             return;
         }
 
         if (result.extraction() == null || result.embedding() == null || result.embedding().length != VectorStore.DIM) {
             n.setData(data);
-            n.fail("invalid_result", "n8n returned an incomplete result (missing extraction or 384-d embedding)");
+            n.fail(
+                    "invalid_result",
+                    "Processing returned an incomplete result (missing extraction or 384-d embedding)");
             log.warn("Reel {}: malformed ingest result", reelId);
             return;
         }

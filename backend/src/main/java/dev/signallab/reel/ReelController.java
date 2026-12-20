@@ -5,7 +5,6 @@ import dev.signallab.node.NodeDtos.NodeDetail;
 import dev.signallab.node.NodeDtos.NodeSummary;
 import dev.signallab.node.NodeService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,12 +32,10 @@ public class ReelController {
 
     private final ReelService reels;
     private final NodeService nodes;
-    private final IngestCallbackService callbacks;
 
-    public ReelController(ReelService reels, NodeService nodes, IngestCallbackService callbacks) {
+    public ReelController(ReelService reels, NodeService nodes) {
         this.reels = reels;
         this.nodes = nodes;
-        this.callbacks = callbacks;
     }
 
     public record ReelCreateRequest(
@@ -54,7 +50,7 @@ public class ReelController {
 
     @PostMapping("/reels")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @Operation(summary = "Submit a reel URL; ingestion runs asynchronously in n8n")
+    @Operation(summary = "Submit a reel URL; processing runs in the background")
     public ReelService.Accepted create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ReelCreateRequest req) {
         return reels.submit(CurrentUser.id(jwt), req.url());
     }
@@ -101,16 +97,5 @@ public class ReelController {
     @Operation(summary = "In-flight reels plus recent failures")
     public List<NodeSummary> jobs(@AuthenticationPrincipal Jwt jwt) {
         return reels.jobs(CurrentUser.id(jwt)).stream().map(NodeSummary::of).toList();
-    }
-
-    @PostMapping("/reels/{id}/ingested")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @SecurityRequirements // not JWT: authenticated by the per-job X-Ingest-Token
-    @Operation(summary = "n8n callback with the ingest result (machine-to-machine)")
-    public void ingested(
-            @PathVariable UUID id,
-            @RequestHeader("X-Ingest-Token") String token,
-            @Valid @RequestBody IngestResult result) {
-        callbacks.complete(id, token, result);
     }
 }

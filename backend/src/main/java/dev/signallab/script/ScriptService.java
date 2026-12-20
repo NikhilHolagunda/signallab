@@ -1,14 +1,13 @@
 package dev.signallab.script;
 
 import dev.signallab.common.ApiException;
-import dev.signallab.ingest.N8nClient;
-import dev.signallab.ingest.N8nClient.ScriptDraft;
-import dev.signallab.ingest.N8nClient.ScriptRequest;
-import dev.signallab.ingest.N8nClient.ScriptSource;
 import dev.signallab.node.Node;
 import dev.signallab.node.NodeKind;
 import dev.signallab.node.NodeService;
 import dev.signallab.node.NodeStatus;
+import dev.signallab.script.ScriptWriter.ScriptDraft;
+import dev.signallab.script.ScriptWriter.ScriptRequest;
+import dev.signallab.script.ScriptWriter.ScriptSource;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,11 +17,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClientException;
 
 /**
- * Turns 1-5 saved ideas into a video script. The n8n "Write video script" workflow asks the LLM;
- * if n8n or the LLM is unavailable, or the draft breaks the format, a plain template script is
+ * Turns 1-5 saved ideas into a video script. {@link ScriptWriter} asks the LLM; if no LLM is
+ * available, or the draft breaks the format, a plain template script is
  * saved instead (flagged {@code degraded}) so the user always gets something to edit.
  */
 @Service
@@ -34,12 +32,12 @@ public class ScriptService {
 
     private final ScriptRepository scripts;
     private final NodeService nodes;
-    private final N8nClient n8n;
+    private final ScriptWriter writer;
 
-    public ScriptService(ScriptRepository scripts, NodeService nodes, N8nClient n8n) {
+    public ScriptService(ScriptRepository scripts, NodeService nodes, ScriptWriter writer) {
         this.scripts = scripts;
         this.nodes = nodes;
-        this.n8n = n8n;
+        this.writer = writer;
     }
 
     // Not @Transactional: the LLM call can take minutes and must not hold a DB connection.
@@ -90,8 +88,8 @@ public class ScriptService {
 
     private ScriptDraft askWriter(ScriptRequest request) {
         try {
-            return n8n.writeScript(request);
-        } catch (RestClientException e) {
+            return writer.write(request);
+        } catch (RuntimeException e) {
             log.warn("Script writer unavailable: {}", e.getMessage());
             return null;
         }

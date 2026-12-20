@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /** Typed view of the {@code signallab.*} block in application.yml. */
 @ConfigurationProperties("signallab")
 public record AppProperties(
-        Jwt jwt, Cookie cookie, Cors cors, Ingest ingest, Worker worker, Github github, Graph graph) {
+        Jwt jwt, Cookie cookie, Cors cors, Ingest ingest, Llm llm, Worker worker, Github github, Graph graph) {
 
     public record Jwt(String secret, String issuer, Duration accessTtl, Duration refreshTtl) {}
 
@@ -15,13 +15,17 @@ public record AppProperties(
 
     public record Cors(List<String> allowedOrigins) {}
 
-    public record Ingest(
-            String n8nWebhookUrl,
-            String callbackBaseUrl,
-            Duration timeout,
-            String allowedUrlPattern,
-            String scriptWebhookUrl,
-            Duration scriptTimeout) {}
+    public record Ingest(Duration timeout, String allowedUrlPattern) {}
+
+    public record Llm(
+            String provider,
+            String ollamaUrl,
+            String ollamaModel,
+            String anthropicApiKey,
+            String anthropicModel,
+            String openaiApiKey,
+            String openaiModel,
+            Duration timeout) {}
 
     public record Worker(String url, String token) {}
 

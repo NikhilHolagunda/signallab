@@ -37,7 +37,7 @@ export function NodePanel() {
         const n = await api.node(selectedId);
         if (cancelled) return;
         setNode(n);
-        // Keep polling while n8n is still working on it.
+        // Keep polling while it is still being processed.
         if (n.status === "queued" || n.status === "processing") timer = setTimeout(load, 2500);
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
@@ -183,7 +183,7 @@ function NodeBody({ node }: { node: NodeDetail }) {
       {inFlight && (
         <div className="mt-5 rounded-xl border border-cyan/20 bg-cyan/[0.03] p-3">
           <div className="flex items-center gap-2 text-sm">
-            <Loader2 className="size-4 animate-spin text-cyan" /> n8n is processing this reel
+            <Loader2 className="size-4 animate-spin text-cyan" /> Making notes for this video
           </div>
           <p className="mt-1.5 font-mono text-[11px] text-dim">download → transcribe → extract → embed</p>
           <div className="shimmer mt-3 h-1 rounded-full bg-cyan/15" />

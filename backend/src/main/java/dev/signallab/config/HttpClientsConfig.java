@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-/** Outbound HTTP clients with sane timeouts (n8n, media worker, GitHub). */
+/** Outbound HTTP clients with sane timeouts (media worker, LLMs, GitHub). */
 @Configuration
 public class HttpClientsConfig {
 
@@ -15,7 +15,7 @@ public class HttpClientsConfig {
     RestClient.Builder outboundRestClientBuilder() {
         HttpClient http = HttpClient.newBuilder()
                 // The JDK client tries an h2c upgrade on plain http://, which Node servers
-                // (n8n) answer by cancelling the request. Internal hops are HTTP/1.1.
+                // answer by cancelling the request. Internal hops are HTTP/1.1.
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NORMAL)

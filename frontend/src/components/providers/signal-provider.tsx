@@ -70,7 +70,7 @@ export function SignalProvider({ children }: { children: React.ReactNode }) {
       const list = await api.jobs();
       setJobs(list);
       const active = new Set(list.filter((j) => ACTIVE.has(j.status)).map((j) => j.id));
-      // A job left the active set => n8n called back (done or failed): redraw.
+      // A job left the active set => it finished (done or failed): redraw.
       const finished = [...prevActive.current].some((id) => !active.has(id));
       prevActive.current = active;
       if (finished) void refreshGraph();
@@ -84,7 +84,7 @@ export function SignalProvider({ children }: { children: React.ReactNode }) {
     void refreshJobs();
   }, [refreshGraph, refreshJobs]);
 
-  // Poll fast while n8n is working on something, slowly otherwise.
+  // Poll fast while something is being processed, slowly otherwise.
   const hasActive = jobs.some((j) => ACTIVE.has(j.status));
   React.useEffect(() => {
     const t = setInterval(refreshJobs, hasActive ? 2500 : 20000);

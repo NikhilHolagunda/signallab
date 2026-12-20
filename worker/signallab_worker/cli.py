@@ -1,10 +1,10 @@
-"""CLI entry points for n8n Execute Command nodes (Debian-based n8n images only).
+"""CLI entry points for quick manual checks of the worker.
 
     python -m signallab_worker.cli transcribe <url>
     python -m signallab_worker.cli embed "text one" "text two"
 
 Both print a single JSON object to stdout, same shape as the HTTP API.
-The shipped workflow uses the HTTP worker instead; see n8n/README.md for why.
+The backend uses the HTTP API (app.py).
 """
 
 from __future__ import annotations

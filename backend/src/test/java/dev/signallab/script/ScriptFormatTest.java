@@ -2,7 +2,7 @@ package dev.signallab.script;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.signallab.ingest.N8nClient.ScriptSource;
+import dev.signallab.script.ScriptWriter.ScriptSource;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
