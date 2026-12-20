@@ -1,10 +1,16 @@
 # SignalLab
 
-> **A 3D map of everything you've ever meant to learn — searchable, runnable, and honest about what you actually care about.**
+> **Turn the tech videos you save into notes, and your notes into short video scripts.**
 
 [![ci](https://github.com/NikhilHolagunda/signallab/actions/workflows/ci.yml/badge.svg)](https://github.com/NikhilHolagunda/signallab/actions/workflows/ci.yml)
 
-Paste an Instagram tech reel. An **n8n** workflow downloads it, transcribes it with **Whisper**, has a **local LLM** (Ollama) pull out concepts, steps, links and code, and embeds the result. A **Spring Boot** API stores it per-user in **Postgres + pgvector**, links it to similar reels, your **GitHub stars**, and topic hubs — and a **Next.js + Three.js** app renders the whole thing as a 3D force-directed knowledge graph whose clusters show what you actually keep coming back to.
+**Video idea studio** (home screen, `/studio`): save a YouTube, TikTok or Instagram link, or paste your own notes. Tick 1-5 saved ideas, press **Make video script**, and the LLM writes a 60-90 second script in the format of the free offline video maker (`youtube-pipeline`: Kokoro voice + Manim slides). Edit it in the browser, download the `.txt`, run `.\make-video.ps1 scripts\<file>.txt`, get an MP4. With no LLM running you still get a starter script built from your notes.
+
+| | |
+|---|---|
+| ![Studio](docs/studio.png) | ![Script editor](docs/script.png) |
+
+How it works: paste a link. An **n8n** workflow downloads it, transcribes it with **Whisper**, has a **local LLM** (Ollama) pull out concepts, steps, links and code, and embeds the result. A **Spring Boot** API stores it per-user in **Postgres + pgvector**, links it to similar reels, your **GitHub stars**, and topic hubs — and a **Next.js + Three.js** app renders the whole thing as a 3D force-directed knowledge graph whose clusters show what you actually keep coming back to.
 
 | | |
 |---|---|
@@ -29,7 +35,7 @@ ollama pull llama3.1:8b        # optional — without it you get cloud keys (if 
 docker compose up -d --build
 ```
 
-Open **http://localhost:3000**, create an account, and add a reel.
+Open **http://localhost:3000**, create an account, and you land in the studio. Save a YouTube link to try it.
 
 | | |
 |---|---|
@@ -136,6 +142,10 @@ All endpoints except auth and the n8n callback need `Authorization: Bearer <acce
 | `GET` | `/api/auth/me` | current user |
 | `POST` | `/api/reels` | `{url}` → `202 {id, status, duplicate}`; starts the n8n job |
 | `GET` | `/api/reels` · `/api/reels/{id}` | list · detail (extraction, transcript, related nodes) |
+| `POST` | `/api/reels/text` | `{title?, text}` → same pipeline for pasted notes (no download) |
+| `POST` | `/api/scripts` | `{nodeIds[1-5], title?, angle?}` → `201` script (n8n "Write video script"; template fallback) |
+| `GET` · `PUT` · `DELETE` | `/api/scripts` · `/api/scripts/{id}` | list · get · edit `{title, body}` · delete |
+| `GET` | `/api/scripts/{id}/download` | the script as a `.txt` file |
 | `PATCH` · `DELETE` | `/api/reels/{id}` | rename · delete |
 | `POST` | `/api/reels/{id}/retry` | re-run a failed/finished reel |
 | `POST` | `/api/reels/{id}/ingested` | **n8n callback** (`X-Ingest-Token`) |

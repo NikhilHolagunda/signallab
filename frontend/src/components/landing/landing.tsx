@@ -7,12 +7,12 @@ import { motion } from "framer-motion";
 import {
   ArrowRight,
   Boxes,
+  Clapperboard,
   Code2,
   Cpu,
   Lock,
   Search,
   Sparkles,
-  Star,
   Workflow,
 } from "lucide-react";
 
@@ -67,7 +67,7 @@ function Nav({ authed }: { authed: boolean }) {
         <div className="ml-auto flex items-center gap-2">
           {authed ? (
             <Button asChild variant="neon" size="sm">
-              <Link href="/app">Open your map <ArrowRight /></Link>
+              <Link href="/studio">Open the studio <ArrowRight /></Link>
             </Button>
           ) : (
             <>
@@ -97,16 +97,16 @@ function Hero({ authed }: { authed: boolean }) {
           transition={{ ...reveal.transition, delay: 0.05 }}
           className="text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
         >
-          Everything you meant to learn, <span className="text-gradient">mapped in 3D.</span>
+          Turn the videos you save into <span className="text-gradient">your next video.</span>
         </motion.h1>
         <motion.p
           {...reveal}
           transition={{ ...reveal.transition, delay: 0.1 }}
           className="mt-6 max-w-xl text-lg leading-relaxed text-muted"
         >
-          Paste a tech reel. SignalLab transcribes it, distills it into a one-page recap with the code
-          pulled out, and wires it into a semantic graph with your GitHub stars. The clusters that form
-          are your real interests — not the ones you think you have.
+          Paste a reel, a YouTube or TikTok link, or your own notes. SignalLab transcribes it and pulls
+          out the key ideas and code. Tick a few ideas and it writes a short video script, ready for a
+          free, offline video maker. A 3D map shows which topics you keep coming back to.
         </motion.p>
         <motion.div
           {...reveal}
@@ -114,8 +114,8 @@ function Hero({ authed }: { authed: boolean }) {
           className="mt-9 flex flex-wrap gap-3"
         >
           <Button asChild variant="neon" className="h-11 px-5 text-[15px]">
-            <Link href={authed ? "/app" : "/register"}>
-              {authed ? "Open your map" : "Start mapping"} <ArrowRight />
+            <Link href={authed ? "/studio" : "/register"}>
+              {authed ? "Open the studio" : "Get started"} <ArrowRight />
             </Link>
           </Button>
           <Button asChild variant="glass" className="h-11 px-5 text-[15px]">
@@ -197,9 +197,9 @@ function Pipeline() {
 }
 
 const FEATURES = [
+  { icon: Clapperboard, title: "Video scripts", body: "Tick 1-5 saved ideas and get a script in the free video maker's format. Edit it, download it, render it." },
   { icon: Boxes, title: "Honest clusters", body: "Label propagation over your embeddings shows what you actually keep saving — sized and named for you." },
   { icon: Search, title: "Semantic ⌘K", body: "Search by meaning across reels and stars. “that video about chunk sizes” just works." },
-  { icon: Star, title: "GitHub stars", body: "Import any user's stars; they snap onto the topics your reels created." },
   { icon: Cpu, title: "Local-first LLM", body: "Ollama by default. Cloud keys are an optional fallback, never a requirement." },
   { icon: Code2, title: "Code, extracted", body: "Snippets come out formatted with a copy button, plus a one-page recap.md per reel." },
   { icon: Lock, title: "Private by design", body: "JWT access tokens in memory, rotating httpOnly refresh cookies, per-user data isolation." },
@@ -235,15 +235,15 @@ function Cta({ authed }: { authed: boolean }) {
     <section className="mx-auto max-w-6xl px-6 py-24">
       <motion.div {...reveal} className="glass hairline-top relative overflow-hidden rounded-3xl p-10 text-center sm:p-16">
         <h2 className="text-4xl font-semibold tracking-tight sm:text-5xl">
-          Stop hoarding. <span className="text-gradient">Start mapping.</span>
+          Stop hoarding. <span className="text-gradient">Start making.</span>
         </h2>
         <p className="mx-auto mt-4 max-w-lg text-muted">
           Self-host it with one <code className="font-mono text-fg">docker compose up</code>. Your reels, your
           models, your graph.
         </p>
         <Button asChild variant="neon" className="mt-8 h-11 px-6 text-[15px]">
-          <Link href={authed ? "/app" : "/register"}>
-            {authed ? "Open your map" : "Create an account"} <ArrowRight />
+          <Link href={authed ? "/studio" : "/register"}>
+            {authed ? "Open the studio" : "Create an account"} <ArrowRight />
           </Link>
         </Button>
       </motion.div>

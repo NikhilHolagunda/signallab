@@ -15,7 +15,7 @@ type Mode = "login" | "register";
 
 /** Only allow same-site relative redirects after auth (no open redirects). */
 function safeNext(raw: string | null): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/app";
+  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/studio";
 }
 
 export function AuthForm({ mode }: { mode: Mode }) {
@@ -103,7 +103,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <p className="mt-6 text-center text-sm text-muted">
           {mode === "login" ? "New here? " : "Already have an account? "}
           <Link
-            href={`${mode === "login" ? "/register" : "/login"}${next !== "/app" ? `?next=${encodeURIComponent(next)}` : ""}`}
+            href={`${mode === "login" ? "/register" : "/login"}${next !== "/studio" ? `?next=${encodeURIComponent(next)}` : ""}`}
             className="text-cyan hover:underline"
           >
             {mode === "login" ? "Create an account" : "Sign in"}

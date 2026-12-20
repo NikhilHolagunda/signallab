@@ -14,7 +14,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mo
 export const metadata: Metadata = {
   title: { default: "SignalLab", template: "%s · SignalLab" },
   description:
-    "A 3D map of everything you've ever meant to learn — searchable, runnable, and honest about what you actually care about.",
+    "Turn the tech videos you save into notes, and your notes into short video scripts.",
 };
 
 export const viewport: Viewport = {

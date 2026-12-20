@@ -6,6 +6,8 @@ import type {
   NodeSummary,
   Problem,
   ReelAccepted,
+  ScriptDetail,
+  ScriptSummary,
   SearchHit,
   User,
 } from "./types";
@@ -133,10 +135,22 @@ export const api = {
 
   // reels
   jobs: () => request<NodeSummary[]>("/api/jobs"),
+  reels: () => request<NodeSummary[]>("/api/reels"),
   addReel: (url: string) => request<ReelAccepted>("/api/reels", { method: "POST", body: json({ url }) }),
+  addText: (title: string, text: string) =>
+    request<ReelAccepted>("/api/reels/text", { method: "POST", body: json({ title, text }) }),
   retryReel: (id: string) => request<ReelAccepted>(`/api/reels/${encodeURIComponent(id)}/retry`, { method: "POST" }),
   renameReel: (id: string, title: string) =>
     request<NodeSummary>(`/api/reels/${encodeURIComponent(id)}`, { method: "PATCH", body: json({ title }) }),
+
+  // video scripts
+  scripts: () => request<ScriptSummary[]>("/api/scripts"),
+  script: (id: string) => request<ScriptDetail>(`/api/scripts/${encodeURIComponent(id)}`),
+  createScript: (nodeIds: string[], title: string, angle: string) =>
+    request<ScriptDetail>("/api/scripts", { method: "POST", body: json({ nodeIds, title, angle }) }),
+  updateScript: (id: string, title: string, body: string) =>
+    request<ScriptDetail>(`/api/scripts/${encodeURIComponent(id)}`, { method: "PUT", body: json({ title, body }) }),
+  deleteScript: (id: string) => request<void>(`/api/scripts/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   // search + import
   search: (q: string, k = 12) => request<SearchHit[]>(`/api/search?q=${encodeURIComponent(q)}&k=${k}`),
