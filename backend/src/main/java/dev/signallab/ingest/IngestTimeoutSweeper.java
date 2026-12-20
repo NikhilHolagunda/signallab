@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The "poll" half of the n8n handshake: if a callback never arrives (n8n crashed, workflow
+ * The backstop for background jobs: if a job never finishes (worker crashed, app restarted,
  * deactivated, worker OOM), the job is failed after {@code signallab.ingest.timeout} so the
  * UI can offer a retry instead of spinning forever.
  */
@@ -35,9 +35,10 @@ public class IngestTimeoutSweeper {
         for (Node n : nodes.findStaleProcessing(cutoff)) {
             n.fail(
                     "timeout",
-                    "n8n never reported back within " + props.ingest().timeout().toMinutes()
-                            + " minutes. Check the n8n execution log, then retry.");
-            log.warn("Reel {} timed out waiting for n8n", n.getId());
+                    "Processing didn't finish within "
+                            + props.ingest().timeout().toMinutes()
+                            + " minutes. Check that the media worker is running, then retry.");
+            log.warn("Reel {} timed out", n.getId());
         }
     }
 }

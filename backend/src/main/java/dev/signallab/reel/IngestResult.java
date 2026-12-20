@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 
-/** Body of the n8n -> Spring callback. Shape documented in n8n/README.md. */
+/** The outcome of one ingest job: notes + embedding, or a stable error code for the UI. */
 public record IngestResult(
         @NotBlank @Pattern(regexp = "done|failed") String status,
         ErrorInfo error,

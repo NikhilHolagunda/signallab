@@ -26,9 +26,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
-import org.springframework.web.client.ResourceAccessException;
 
-/** The MVP loop: submit -> n8n (mocked) -> callback -> stored with embedding -> graph -> recap. */
+/** The MVP loop: submit -> pipeline (mocked) -> result -> stored with embedding -> graph -> recap. */
 class ReelIngestIntegrationTest extends IntegrationTest {
 
     private static final String REEL = "https://www.instagram.com/reel/C1a2B3c4D5e/?igsh=abc";
@@ -47,7 +46,7 @@ class ReelIngestIntegrationTest extends IntegrationTest {
 
     private String capturedToken(String reelId) {
         ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
-        verify(n8n).startIngest(eq(UUID.fromString(reelId)), anyString(), token.capture());
+        verify(pipeline).startIngest(eq(UUID.fromString(reelId)), anyString(), token.capture());
         return token.getValue();
     }
 
@@ -72,12 +71,8 @@ class ReelIngestIntegrationTest extends IntegrationTest {
         return body;
     }
 
-    private void callback(String reelId, String token, Object body, int expectedStatus) throws Exception {
-        mvc.perform(post("/api/reels/{id}/ingested", reelId)
-                        .header("X-Ingest-Token", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(body)))
-                .andExpect(status().is(expectedStatus));
+    private void callback(String reelId, String token, Object body, int expectedStatus) {
+        assertThat(complete(reelId, token, body)).isEqualTo(expectedStatus);
     }
 
     @Test
@@ -233,7 +228,7 @@ class ReelIngestIntegrationTest extends IntegrationTest {
         String id = json.readTree(body).get("id").asText();
 
         ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
-        verify(n8n).startTextIngest(eq(UUID.fromString(id)), eq(text), eq("Docker volumes"), token.capture());
+        verify(pipeline).startTextIngest(eq(UUID.fromString(id)), eq(text), eq("Docker volumes"), token.capture());
         callback(id, token.getValue(), doneResult(unit(3)), 204);
 
         mvc.perform(get("/api/reels/{id}", id).header("Authorization", s.bearer()))
@@ -250,9 +245,9 @@ class ReelIngestIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void n8nDownMarksTheReelFailedWithARetryableError() throws Exception {
-        doThrow(new ResourceAccessException("Connection refused"))
-                .when(n8n)
+    void pipelineThatCannotStartMarksTheReelFailedWithARetryableError() throws Exception {
+        doThrow(new IllegalStateException("executor shut down"))
+                .when(pipeline)
                 .startIngest(any(), anyString(), anyString());
         Session s = register();
         String body = mvc.perform(post("/api/reels")
@@ -266,7 +261,7 @@ class ReelIngestIntegrationTest extends IntegrationTest {
                 .getContentAsString();
         String id = json.readTree(body).get("id").asText();
         mvc.perform(get("/api/reels/{id}", id).header("Authorization", s.bearer()))
-                .andExpect(jsonPath("$.errorCode").value("orchestrator_unavailable"));
+                .andExpect(jsonPath("$.errorCode").value("pipeline_unavailable"));
     }
 
     @Test

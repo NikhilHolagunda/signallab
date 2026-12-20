@@ -12,7 +12,7 @@ if not exist ".env" (
   powershell -NoProfile -Command "$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $s = [Convert]::ToBase64String($b); (Get-Content .env.example) -replace '^JWT_SECRET=$', ('JWT_SECRET=' + $s) | Set-Content .env"
 )
 echo Starting SignalLab. The first start takes several minutes...
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 if errorlevel 1 (
   echo Something went wrong. Copy the text above and send it to Claude.
   pause

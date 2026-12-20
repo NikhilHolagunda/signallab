@@ -25,8 +25,8 @@ HINTS: dict[ErrorCode, str] = {
         "Set YTDLP_COOKIES_FROM_BROWSER=chrome (or firefox/edge) in .env and retry."
     ),
     ErrorCode.RATE_LIMITED: "Instagram is rate-limiting us. Wait a few minutes and retry.",
-    ErrorCode.NOT_FOUND: "The reel no longer exists or the URL is wrong.",
-    ErrorCode.DOWNLOAD_FAILED: "yt-dlp couldn't download this reel. Try updating yt-dlp.",
+    ErrorCode.NOT_FOUND: "The video no longer exists or the link is wrong.",
+    ErrorCode.DOWNLOAD_FAILED: "yt-dlp couldn't download this video. Try again later, or update yt-dlp.",
     ErrorCode.NO_SPEECH: (
         "No speech detected (music-only?) and the reel has no caption to fall back on."
     ),

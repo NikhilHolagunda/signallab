@@ -1,6 +1,6 @@
 package dev.signallab.script;
 
-import dev.signallab.ingest.N8nClient.ScriptSource;
+import dev.signallab.script.ScriptWriter.ScriptSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

@@ -104,10 +104,10 @@ function ReelForm() {
         autoFocus
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        placeholder="https://www.instagram.com/reel/…"
+        placeholder="https://www.youtube.com/watch?v=…"
       />
       <p className="mt-2 text-xs text-dim">
-        Runs as an n8n workflow: yt-dlp → Whisper → LLM → embeddings. A minute or two on CPU — keep
+        Runs in the background: yt-dlp → Whisper → LLM → embeddings. A minute or two on CPU — keep
         exploring meanwhile.
       </p>
       <FormError error={error} />

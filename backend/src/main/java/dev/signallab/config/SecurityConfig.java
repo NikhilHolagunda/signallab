@@ -65,9 +65,6 @@ public class SecurityConfig {
                                 "/api/auth/refresh",
                                 "/api/auth/logout")
                         .permitAll()
-                        // n8n callback: authenticated by a per-job token, not a user JWT.
-                        .requestMatchers(HttpMethod.POST, "/api/reels/*/ingested")
-                        .permitAll()
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",

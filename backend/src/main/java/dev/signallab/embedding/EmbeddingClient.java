@@ -12,7 +12,7 @@ import org.springframework.web.client.RestClientException;
 
 /**
  * Calls the media worker's {@code POST /embed} (all-MiniLM-L6-v2, 384-d, unit-normalised).
- * Used for search queries and GitHub stars; reel embeddings arrive pre-computed from n8n.
+ * Used for reel notes, search queries and GitHub stars.
  */
 @Component
 public class EmbeddingClient {

@@ -17,8 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.signallab.IntegrationTest;
-import dev.signallab.ingest.N8nClient.ScriptDraft;
-import dev.signallab.ingest.N8nClient.ScriptRequest;
+import dev.signallab.script.ScriptWriter.ScriptDraft;
+import dev.signallab.script.ScriptWriter.ScriptRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,9 +26,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
-import org.springframework.web.client.ResourceAccessException;
 
-/** Saved ideas -> "Make video script" -> edit -> download, with n8n mocked at its client. */
+/** Saved ideas -> "Make video script" -> edit -> download, with the LLM writer mocked. */
 class ScriptIntegrationTest extends IntegrationTest {
 
     private static final String DRAFT = """
@@ -46,7 +45,7 @@ class ScriptIntegrationTest extends IntegrationTest {
             say: Use a named volume. Thanks for watching.
             """;
 
-    /** Submits a reel and completes it through the n8n callback, as the workflow would. */
+    /** Submits a reel and finishes it the way the background pipeline would. */
     private String doneIdea(Session s, String code, String title) throws Exception {
         String body = mvc.perform(post("/api/reels")
                         .header("Authorization", s.bearer())
@@ -59,7 +58,7 @@ class ScriptIntegrationTest extends IntegrationTest {
                 .getContentAsString();
         String id = json.readTree(body).get("id").asText();
         ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
-        verify(n8n).startIngest(eq(UUID.fromString(id)), anyString(), token.capture());
+        verify(pipeline).startIngest(eq(UUID.fromString(id)), anyString(), token.capture());
 
         Map<String, Object> ext = new LinkedHashMap<>();
         ext.put("title", title);
@@ -75,11 +74,8 @@ class ScriptIntegrationTest extends IntegrationTest {
         result.put("transcript", "Stop losing your database when Docker restarts.");
         result.put("extraction", ext);
         result.put("embedding", unit(5));
-        mvc.perform(post("/api/reels/{id}/ingested", id)
-                        .header("X-Ingest-Token", token.getValue())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(result)))
-                .andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(complete(id, token.getValue(), result))
+                .isEqualTo(204);
         return id;
     }
 
@@ -97,14 +93,14 @@ class ScriptIntegrationTest extends IntegrationTest {
 
     @Test
     void writesAScriptFromTheLlmDraftThenEditsDownloadsAndDeletesIt() throws Exception {
-        when(n8n.writeScript(any())).thenReturn(new ScriptDraft("```\n" + DRAFT + "```", "ollama", "llama3.1:8b"));
+        when(scriptWriter.write(any())).thenReturn(new ScriptDraft("```\n" + DRAFT + "```", "ollama", "llama3.1:8b"));
         Session s = register();
         String idea = doneIdea(s, "SCRIPT00001", "Docker volumes in 30 seconds");
 
         String id = createScript(s, Map.of("nodeIds", List.of(idea), "angle", "for beginners"));
 
         ArgumentCaptor<ScriptRequest> sent = ArgumentCaptor.forClass(ScriptRequest.class);
-        verify(n8n).writeScript(sent.capture());
+        verify(scriptWriter).write(sent.capture());
         org.assertj.core.api.Assertions.assertThat(sent.getValue().angle()).isEqualTo("for beginners");
         org.assertj.core.api.Assertions.assertThat(
                         sent.getValue().sources().getFirst().concepts())
@@ -150,12 +146,12 @@ class ScriptIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void fallsBackToTheTemplateWhenTheWriterIsDownOrTheDraftIsBroken() throws Exception {
+    void fallsBackToTheTemplateWithoutAnLlmOrWhenTheDraftIsBroken() throws Exception {
         Session s = register();
         String a = doneIdea(s, "SCRIPT00002", "Docker volumes");
         String b = doneIdea(s, "SCRIPT00003", "Postgres backups");
 
-        when(n8n.writeScript(any())).thenThrow(new ResourceAccessException("Connection refused"));
+        when(scriptWriter.write(any())).thenReturn(null);
         String down = createScript(s, Map.of("nodeIds", List.of(a, b), "title", "Two database tips"));
         mvc.perform(get("/api/scripts/{id}", down).header("Authorization", s.bearer()))
                 .andExpect(jsonPath("$.provider").value("template"))
@@ -164,8 +160,9 @@ class ScriptIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.body", containsString("heading: Postgres backups")))
                 .andExpect(jsonPath("$.sources", hasSize(2)));
 
-        org.mockito.Mockito.reset(n8n);
-        when(n8n.writeScript(any())).thenReturn(new ScriptDraft("Sure! Here is a great video idea.", "ollama", null));
+        org.mockito.Mockito.reset(scriptWriter);
+        when(scriptWriter.write(any()))
+                .thenReturn(new ScriptDraft("Sure! Here is a great video idea.", "ollama", null));
         String broken = createScript(s, Map.of("nodeIds", List.of(a)));
         mvc.perform(get("/api/scripts/{id}", broken).header("Authorization", s.bearer()))
                 .andExpect(jsonPath("$.provider").value("template"))
