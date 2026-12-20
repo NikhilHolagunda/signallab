@@ -69,6 +69,11 @@ signallab:
     openai-model: ${OPENAI_MODEL:gpt-4o-mini}
     # How long to wait for one answer (a local model on a CPU can be slow).
     timeout: ${LLM_TIMEOUT:5m}
+    # The Ollama model that looks at pictures from each video (pull it with: ollama pull qwen3-vl:4b).
+    # Without it, Claude or OpenAI look at them when their keys are set; otherwise only speech is used.
+    ollama-vision-model: ${OLLAMA_VISION_MODEL:qwen3-vl:4b}
+    # Most time spent looking at one video's pictures; pictures left over are skipped.
+    vision-budget: ${VISION_BUDGET:8m}
   worker:
     url: ${WORKER_URL:http://localhost:8001}
     token: ${WORKER_TOKEN:}

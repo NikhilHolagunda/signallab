@@ -10,12 +10,14 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.signallab.common.ApiException;
+import dev.signallab.config.AppProperties;
 import dev.signallab.embedding.EmbeddingClient;
 import dev.signallab.ingest.LlmClient.LlmReply;
 import dev.signallab.ingest.WorkerClient.ErrorInfo;
 import dev.signallab.ingest.WorkerClient.Transcription;
 import dev.signallab.reel.IngestCallbackService;
 import dev.signallab.reel.IngestResult;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
@@ -25,13 +27,16 @@ class IngestPipelineTest {
     private final WorkerClient worker = mock(WorkerClient.class);
     private final LlmClient llm = mock(LlmClient.class);
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
+    private final VideoAnalyst analyst = new VideoAnalyst(llm, new ObjectMapper(), PROPS);
     private final IngestPipeline pipeline =
-            new IngestPipeline(worker, llm, embeddings, mock(IngestCallbackService.class), new ObjectMapper());
+            new IngestPipeline(worker, llm, analyst, embeddings, mock(IngestCallbackService.class), new ObjectMapper());
 
     private static final String URL = "https://youtu.be/dQw4w9WgXcQ";
+    private static final AppProperties PROPS = new AppProperties(null, null, null, null, null, null, null, null);
 
     private static Transcription spoken(String transcript) {
-        return new Transcription(true, null, "Docker tip", "", "dev", 31.0, null, "en", transcript, false);
+        return new Transcription(
+                true, null, "Docker tip", "", "dev", 31.0, null, "en", transcript, false, null, null, null);
     }
 
     @Test
@@ -89,6 +94,9 @@ class IngestPipelineTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null));
 
         // Act
@@ -114,5 +122,38 @@ class IngestPipelineTest {
 
         // Act + Assert
         assertThat(pipeline.run(null, "text", null).error().code()).isEqualTo("embedding_failed");
+    }
+
+    @Test
+    void aVideoLinkAlsoGetsABreakdownButPastedTextDoesNot() {
+        // Arrange
+        Transcription withPictures = new Transcription(
+                true,
+                null,
+                "Docker tip",
+                "",
+                "dev",
+                31.0,
+                null,
+                "en",
+                "Use named volumes.",
+                false,
+                List.of(new WorkerClient.Segment(0, 3, "Use named volumes.")),
+                List.of(new WorkerClient.Frame(0, "img", "thumb")),
+                new WorkerClient.VideoInfo(720, 1280, "vertical", 3));
+        when(worker.transcribe(URL, null, null)).thenReturn(withPictures);
+        when(worker.transcribe(null, "Use named volumes.", null)).thenReturn(spoken("Use named volumes."));
+        when(llm.complete(anyString(), anyString(), anyBoolean(), anyDouble())).thenReturn(Optional.empty());
+        when(embeddings.embed(anyString())).thenReturn(new float[384]);
+
+        // Act
+        IngestResult link = pipeline.run(URL, null, null);
+        IngestResult text = pipeline.run(null, "Use named volumes.", null);
+
+        // Assert
+        assertThat(link.breakdown()).isNotNull();
+        assertThat(link.breakdown().format()).isEqualTo("Vertical short, 31 s");
+        assertThat(link.breakdown().scenes()).hasSize(1);
+        assertThat(text.breakdown()).isNull();
     }
 }

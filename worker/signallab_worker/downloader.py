@@ -66,10 +66,17 @@ class YtDlpDownloader:
 
     def _opts(self, dest_dir: Path) -> dict:
         opts: dict = {
-            # Prefer a single audio stream; fall back to the muxed mp4. No
-            # post-processing so ffmpeg isn't required — faster-whisper decodes
-            # m4a/mp4 itself via PyAV.
-            "format": "bestaudio/best",
+            # One small file with picture + sound: Whisper reads the sound and the
+            # frame sampler reads the picture (both via PyAV, so no ffmpeg needed).
+            # Audio only is the last resort; the notes then come from speech alone.
+            "format": "/".join(
+                (
+                    "best[height<=720][vcodec!=none][acodec!=none]",
+                    "best[vcodec!=none][acodec!=none]",
+                    "best",
+                    "bestaudio",
+                )
+            ),
             "outtmpl": str(dest_dir / "%(id)s.%(ext)s"),
             "noplaylist": True,
             "quiet": True,

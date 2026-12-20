@@ -36,4 +36,17 @@ class ScriptWriterTest {
                 .contains("Key ideas: named volume")
                 .contains("Code:\ndocker volume create x");
     }
+
+    @Test
+    void theOriginalVideosStyleIsPassedOnWhenThereIsOne() {
+        // Arrange
+        ScriptSource source = new ScriptSource(
+                "Volumes", "Keep data.", List.of(), List.of(), null, "", "Type: animated explainer\nPace: Fast");
+
+        // Act
+        String prompt = ScriptWriter.prompt(new ScriptRequest("Docker tips", "", List.of(source)));
+
+        // Assert
+        assertThat(prompt).contains("STYLE OF THE ORIGINAL VIDEO:\nType: animated explainer\nPace: Fast");
+    }
 }

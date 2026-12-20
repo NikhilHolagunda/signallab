@@ -9,6 +9,8 @@ import dev.signallab.reel.IngestCallbackService;
 import dev.signallab.reel.IngestResult;
 import dev.signallab.reel.IngestResult.ErrorInfo;
 import dev.signallab.reel.IngestResult.Extraction;
+import dev.signallab.reel.VideoBreakdown;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -21,7 +23,8 @@ import org.springframework.web.client.RestClientException;
 
 /**
  * Turns a video link or pasted text into notes, in the background:
- * transcribe (media worker) -> notes (LLM, or keyword fallback) -> embedding (worker) -> store.
+ * transcribe + pictures (media worker) -> what the pictures show (vision model) -> notes (LLM, or
+ * keyword fallback) -> video breakdown -> embedding (worker) -> store.
  *
  * <p>The result goes through {@link IngestCallbackService#complete} with the job's one-time
  * token, so a job the timeout sweeper already failed can't be overwritten by a late finish.
@@ -33,6 +36,7 @@ public class IngestPipeline implements DisposableBean {
 
     private final WorkerClient worker;
     private final LlmClient llm;
+    private final VideoAnalyst analyst;
     private final EmbeddingClient embeddings;
     private final IngestCallbackService results;
     private final ObjectMapper mapper;
@@ -41,11 +45,13 @@ public class IngestPipeline implements DisposableBean {
     public IngestPipeline(
             WorkerClient worker,
             LlmClient llm,
+            VideoAnalyst analyst,
             EmbeddingClient embeddings,
             IngestCallbackService results,
             ObjectMapper mapper) {
         this.worker = worker;
         this.llm = llm;
+        this.analyst = analyst;
         this.embeddings = embeddings;
         this.results = results;
         this.mapper = mapper;
@@ -77,7 +83,9 @@ public class IngestPipeline implements DisposableBean {
                     : failed(err.code(), err.message(), err.detail());
         }
 
-        String prompt = ExtractionParser.prompt(tr.title(), tr.caption(), tr.transcript());
+        List<VideoAnalyst.Look> looks = analyst.look(tr);
+        String prompt =
+                ExtractionParser.prompt(tr.title(), tr.caption(), tr.transcript(), VideoAnalyst.screenText(looks));
         Optional<LlmReply> reply = llm.complete(ExtractionParser.SYSTEM, prompt, true, 0.2);
         Extraction notes = null;
         if (reply.isPresent()) {
@@ -90,6 +98,15 @@ public class IngestPipeline implements DisposableBean {
         boolean degraded = notes == null;
         if (degraded) {
             notes = ExtractionParser.heuristic(tr.title(), tr.caption(), tr.transcript());
+        }
+
+        VideoBreakdown breakdown = null;
+        if (url != null) {
+            try {
+                breakdown = analyst.describe(tr, looks);
+            } catch (RuntimeException e) {
+                log.warn("Couldn't build the video breakdown: {}", e.getMessage());
+            }
         }
 
         float[] vector;
@@ -115,7 +132,8 @@ public class IngestPipeline implements DisposableBean {
                 tr.thumbnail(),
                 notes,
                 vector,
-                "all-MiniLM-L6-v2");
+                "all-MiniLM-L6-v2",
+                breakdown);
     }
 
     private void finish(UUID reelId, String token, IngestResult result) {
@@ -132,6 +150,7 @@ public class IngestPipeline implements DisposableBean {
                 "failed",
                 new ErrorInfo(
                         code, message, detail == null ? null : detail.substring(0, Math.min(500, detail.length()))),
+                null,
                 null,
                 null,
                 null,

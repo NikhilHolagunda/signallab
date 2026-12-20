@@ -86,6 +86,9 @@ public class IngestCallbackService {
         data.put("noSpeech", Boolean.TRUE.equals(result.noSpeech()));
         data.put("degraded", Boolean.TRUE.equals(result.degraded()));
         putIfPresent(data, "embeddingModel", result.embeddingModel());
+        if (result.breakdown() != null) {
+            data.put("breakdown", mapper.convertValue(result.breakdown(), MAP));
+        }
         data.remove("errorDetail");
 
         n.setTitle(truncate(title, 300));

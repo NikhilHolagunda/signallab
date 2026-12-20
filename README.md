@@ -10,7 +10,9 @@
 |---|---|
 | ![Studio](docs/studio.png) | ![Script editor](docs/script.png) |
 
-How it works: paste a link. The **Spring Boot** API runs a background job: the Python **media worker** downloads it with **yt-dlp** and transcribes it with **Whisper**, a **local LLM** (Ollama, or Claude / OpenAI if you add a key) pulls out concepts, steps, links and code, and **MiniLM** embeds the notes. Everything is stored per user in **Postgres + pgvector**, linked to similar ideas, your **GitHub stars** and topic hubs, and a **Next.js + Three.js** 3D map shows the topics you keep coming back to.
+![Video breakdown: type of video, animation style, pace, hook and scene by scene](docs/breakdown.png)
+
+How it works: paste a link. The **Spring Boot** API runs a background job: the Python **media worker** downloads it with **yt-dlp**, transcribes it with **Whisper** and takes up to 8 pictures (one per stretch of the video, on scene changes); a **vision model** (Ollama `qwen3-vl`, or Claude / OpenAI) describes each picture, and the LLM writes a **video breakdown** (type of video, animation and editing style, look, pace, hook, scene by scene) next to the notes; a **local LLM** (Ollama, or Claude / OpenAI if you add a key) pulls out concepts, steps, links and code, and **MiniLM** embeds the notes. Everything is stored per user in **Postgres + pgvector**, linked to similar ideas, your **GitHub stars** and topic hubs, and a **Next.js + Three.js** 3D map shows the topics you keep coming back to.
 
 | | |
 |---|---|
@@ -32,6 +34,7 @@ Prereqs: **Docker** (Compose v2.24+). Optional: **[Ollama](https://ollama.com/do
 ```bash
 cp .env.example .env           # then set JWT_SECRET (e.g. `openssl rand -base64 48`)
 ollama pull llama3.1:8b        # optional — without it you get cloud keys (if set) or a heuristic fallback
+ollama pull qwen3-vl:4b        # optional — lets SignalLab look at the pictures (animation style, on-screen text)
 docker compose up -d --build
 ```
 
@@ -197,6 +200,7 @@ Everything lives in [`.env.example`](.env.example) with comments. The ones you'l
 | `JWT_SECRET` | — | **required**, ≥ 32 bytes |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | `host.docker.internal:11434` / `llama3.1:8b` | native Ollama on the host |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | — | cloud fallback when Ollama isn't reachable |
+| `OLLAMA_VISION_MODEL` / `VISION_BUDGET` / `VISION_FRAMES` | `qwen3-vl:4b` / `8m` / `8` | the picture model, its time limit per video, and how many pictures are taken |
 | `LLM_PROVIDER` | `auto` | force `ollama` · `anthropic` · `openai` (anything else = no LLM) |
 | `YTDLP_COOKIES_FILE` | — | `/secrets/cookies.txt` for Instagram |
 | `WHISPER_MODEL` | `small` | `tiny` → `large-v3` |

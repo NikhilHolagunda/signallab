@@ -78,6 +78,31 @@ export interface Extraction {
   topics: string[];
 }
 
+export interface BreakdownScene {
+  start: number;
+  /** Small base64 JPEG. */
+  thumb: string;
+  shows: string;
+  onScreenText: string;
+  said: string;
+}
+
+/** How a video is made, so the user can make their own in the same style. */
+export interface VideoBreakdown {
+  videoType: string;
+  format: string;
+  animationStyle: string;
+  visualStyle: string;
+  pace: string;
+  hook: string;
+  scenes: BreakdownScene[];
+  whyItWorks: string[];
+  makeYourOwn: string[];
+  visualsChecked: boolean;
+  visionModel: string | null;
+  writtenBy: string;
+}
+
 export interface RelatedNode {
   id: string;
   kind: NodeKind;
@@ -111,6 +136,7 @@ export interface NodeDetail {
     noSpeech?: boolean;
     errorDetail?: string;
     pastedText?: string;
+    breakdown?: VideoBreakdown;
     // github
     fullName?: string;
     stars?: number;

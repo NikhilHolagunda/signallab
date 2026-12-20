@@ -276,9 +276,9 @@ function IdeaRow({
       </button>
       <div className="min-w-0 flex-1">
         <Link
-          href={`/app/node/${encodeURIComponent(idea.id)}`}
+          href={`/studio/ideas/${encodeURIComponent(idea.id)}`}
           className="block truncate text-sm font-medium hover:text-cyan"
-          title="Open the notes"
+          title="Open the video breakdown"
         >
           {idea.title}
         </Link>
@@ -288,7 +288,7 @@ function IdeaRow({
           <span>{timeAgo(idea.createdAt)}</span>
           {working && (
             <span className="inline-flex items-center gap-1 text-cyan">
-              <Loader2 className="size-3 animate-spin" /> making notes
+              <Loader2 className="size-3 animate-spin" /> watching the video
             </span>
           )}
         </div>

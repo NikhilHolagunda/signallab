@@ -36,7 +36,7 @@ final class ExtractionParser {
             - Only include code that is actually shown or dictated; make it runnable when the intent is clear.
             - Only include links that are explicitly mentioned. Never invent URLs.
             - Use empty arrays when something is absent.
-            - If the transcript is thin, lean on the caption.""";
+            - If the transcript is thin, lean on the caption and on what is shown on screen.""";
 
     private static final Set<String> STOP = Set.of(("the a an and or but if then so to of in on for with is are"
                     + " was were be been this that it its you your we our i my me they them at by from as not no do"
@@ -53,6 +53,11 @@ final class ExtractionParser {
 
     /** The user message for {@link #SYSTEM}. */
     static String prompt(String title, String caption, String transcript) {
+        return prompt(title, caption, transcript, "");
+    }
+
+    /** As above, plus what a vision model saw on screen (shown code, captions, slides). */
+    static String prompt(String title, String caption, String transcript, String onScreen) {
         List<String> parts = new ArrayList<>();
         if (title != null && !title.isBlank()) {
             parts.add("VIDEO TITLE: " + clip(title, 200));
@@ -62,28 +67,38 @@ final class ExtractionParser {
         }
         String t = transcript == null || transcript.isBlank() ? "(no speech detected)" : clip(transcript, 12000);
         parts.add("TRANSCRIPT:\n" + t);
+        if (onScreen != null && !onScreen.isBlank()) {
+            parts.add("ON SCREEN (what the pictures show, by time):\n" + clip(onScreen, 4000));
+        }
         return String.join("\n\n", parts);
     }
 
     /** Parses the first JSON object in the answer. Throws {@link IllegalArgumentException} if there is none. */
     static Extraction parse(ObjectMapper mapper, String raw) {
+        JsonNode node = readObject(mapper, raw);
+        if (node == null) {
+            throw new IllegalArgumentException("no valid JSON object in model output");
+        }
+        return fromJson(node);
+    }
+
+    /** The first JSON object in a model's answer (fences and trailing commas forgiven), or null. */
+    static JsonNode readObject(ObjectMapper mapper, String raw) {
         String text =
                 FENCE.matcher(raw == null ? "" : raw.strip()).replaceAll("").strip();
         String candidate = text.startsWith("{") ? text : firstObject(text);
         if (candidate == null) {
-            throw new IllegalArgumentException("no JSON object in model output");
+            return null;
         }
-        JsonNode node;
         try {
-            node = mapper.readTree(candidate);
+            return mapper.readTree(candidate);
         } catch (Exception e) {
             try {
-                node = mapper.readTree(TRAILING_COMMA.matcher(candidate).replaceAll("$1"));
+                return mapper.readTree(TRAILING_COMMA.matcher(candidate).replaceAll("$1"));
             } catch (Exception again) {
-                throw new IllegalArgumentException("model output is not valid JSON", again);
+                return null;
             }
         }
-        return fromJson(node);
     }
 
     /** Keyword notes when no model is available (flagged "degraded" in the UI). */

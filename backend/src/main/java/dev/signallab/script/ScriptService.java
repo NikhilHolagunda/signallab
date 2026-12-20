@@ -129,7 +129,39 @@ public class ScriptService {
         if (transcript.length() > TRANSCRIPT_CHARS) {
             transcript = transcript.substring(0, TRANSCRIPT_CHARS);
         }
-        return new ScriptSource(n.getTitle(), n.getSummary(), concepts, steps, code, transcript);
+        return new ScriptSource(n.getTitle(), n.getSummary(), concepts, steps, code, transcript, style(n));
+    }
+
+    /** The video breakdown as short lines for the script writer, or empty when there is none. */
+    @SuppressWarnings("unchecked")
+    static String style(Node n) {
+        if (!(n.getData().get("breakdown") instanceof Map<?, ?> raw)) {
+            return "";
+        }
+        Map<String, Object> b = (Map<String, Object>) raw;
+        StringBuilder out = new StringBuilder();
+        for (String[] f : new String[][] {
+            {"videoType", "Type"},
+            {"format", "Format"},
+            {"animationStyle", "Animation"},
+            {"visualStyle", "Look"},
+            {"pace", "Pace"},
+            {"hook", "Hook"}
+        }) {
+            if (b.get(f[0]) instanceof String v && !v.isBlank() && !v.equals("not checked")) {
+                out.append(f[1]).append(": ").append(v.strip()).append('\n');
+            }
+        }
+        for (Object o : list(b.get("scenes"))) {
+            if (o instanceof Map<?, ?> scene && scene.get("shows") instanceof String shows && !shows.isBlank()) {
+                out.append("Scene at ").append(scene.get("start")).append("s: ").append(shows.strip());
+                if (scene.get("onScreenText") instanceof String text && !text.isBlank()) {
+                    out.append(" (text on screen: ").append(text.strip()).append(')');
+                }
+                out.append('\n');
+            }
+        }
+        return out.toString().strip();
     }
 
     private static List<?> list(Object o) {

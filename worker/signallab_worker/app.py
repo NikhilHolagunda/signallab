@@ -4,7 +4,7 @@
 
 Endpoints
     GET  /health       -> which models are configured
-    POST /transcribe   {url} or {text, title} -> {ok, transcript, caption, title, ...} | {ok:false, error}
+    POST /transcribe   {url} or {text, title} -> {ok, transcript, frames, ...} | {ok:false, error}
     POST /embed        {texts}  -> {model, dim, vectors}
 
 /transcribe never raises for expected failures (private reel, music-only, ...):
@@ -26,6 +26,7 @@ from . import __version__
 from .downloader import YtDlpDownloader
 from .embedder import build_embedder
 from .errors import ErrorCode, IngestError
+from .frames import sample_frames
 from .transcriber import FasterWhisperTranscriber
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
@@ -34,6 +35,9 @@ log = logging.getLogger("signallab_worker")
 MEDIA_DIR = Path(os.getenv("WORKER_MEDIA_DIR", "/tmp/signallab-media"))
 MIN_SPEECH_WORDS = int(os.getenv("MIN_SPEECH_WORDS", "8"))
 WORKER_TOKEN = os.getenv("WORKER_TOKEN", "")
+# Pictures taken from each video for the backend's vision model (0 = none).
+VISION_FRAMES = int(os.getenv("VISION_FRAMES", "8"))
+MAX_SEGMENTS = 400
 
 downloader = YtDlpDownloader(
     cookies_from_browser=os.getenv("YTDLP_COOKIES_FROM_BROWSER", ""),
@@ -81,6 +85,9 @@ def pasted_text_result(text: str, title: str | None) -> dict:
         "transcript": clean,
         "wordCount": words,
         "noSpeech": False,
+        "segments": [],
+        "frames": [],
+        "video": None,
     }
 
 
@@ -130,14 +137,16 @@ async def transcribe(body: TranscribeIn, x_worker_token: str | None = Header(Non
 
         try:
             tr = await transcriber.transcribe(dl.path)
+            pictures = await asyncio.to_thread(sample_frames, dl.path, VISION_FRAMES)
         except IngestError as exc:
             return _fail(exc.code, exc.detail)
         finally:
             dl.path.unlink(missing_ok=True)
 
     no_speech = tr.word_count < MIN_SPEECH_WORDS
-    if no_speech and len(dl.caption.split()) < MIN_SPEECH_WORDS:
-        return _fail(ErrorCode.NO_SPEECH, f"{tr.word_count} words transcribed, no caption")
+    # Music-only videos still work when there are pictures to look at.
+    if no_speech and len(dl.caption.split()) < MIN_SPEECH_WORDS and not pictures.frames:
+        return _fail(ErrorCode.NO_SPEECH, f"{tr.word_count} words transcribed, no caption, no pictures")
 
     return {
         "ok": True,
@@ -150,6 +159,19 @@ async def transcribe(body: TranscribeIn, x_worker_token: str | None = Header(Non
         "transcript": "" if no_speech else tr.text,
         "wordCount": tr.word_count,
         "noSpeech": no_speech,
+        "segments": [
+            {"start": round(seg.start, 1), "end": round(seg.end, 1), "text": seg.text.strip()}
+            for seg in tr.segments[:MAX_SEGMENTS]
+        ],
+        "frames": [{"t": f.t, "image": f.image, "thumb": f.thumb} for f in pictures.frames],
+        "video": {
+            "width": pictures.width,
+            "height": pictures.height,
+            "shape": pictures.shape,
+            "cuts": pictures.cuts,
+        }
+        if pictures.width
+        else None,
     }
 
 

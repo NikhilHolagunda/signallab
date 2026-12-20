@@ -3,6 +3,7 @@ package dev.signallab.ingest;
 import dev.signallab.config.AppProperties;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,9 +23,35 @@ public class WorkerClient {
             String thumbnail,
             String language,
             String transcript,
-            Boolean noSpeech) {}
+            Boolean noSpeech,
+            List<Segment> segments,
+            List<Frame> frames,
+            VideoInfo video) {
+
+        public List<Segment> segmentsOrEmpty() {
+            return segments == null ? List.of() : segments;
+        }
+
+        public List<Frame> framesOrEmpty() {
+            return frames == null ? List.of() : frames;
+        }
+    }
 
     public record ErrorInfo(String code, String message, String detail) {}
+
+    /** A piece of speech with its start and end in seconds. */
+    public record Segment(double start, double end, String text) {}
+
+    /**
+     * A picture from the video.
+     *
+     * @param image base64 JPEG for the vision model (~512 px wide)
+     * @param thumb base64 JPEG for the UI (~240 px wide)
+     */
+    public record Frame(double t, String image, String thumb) {}
+
+    /** @param shape vertical, horizontal or square; {@code cuts} counts the scene changes */
+    public record VideoInfo(Integer width, Integer height, String shape, Integer cuts) {}
 
     record TranscribeRequest(String url, String text, String title) {}
 
