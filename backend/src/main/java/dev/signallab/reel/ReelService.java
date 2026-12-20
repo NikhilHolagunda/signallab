@@ -10,7 +10,9 @@ import dev.signallab.node.NodeRepository;
 import dev.signallab.node.NodeService;
 import dev.signallab.node.NodeStatus;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -32,11 +34,40 @@ import org.springframework.web.client.RestClientException;
 public class ReelService {
 
     private static final Logger log = LoggerFactory.getLogger(ReelService.class);
-    private static final Pattern INSTAGRAM =
-            Pattern.compile("instagram\\.com/(?:[\\w.]+/)?(?:reels?|p|tv)/([A-Za-z0-9_-]+)", Pattern.CASE_INSENSITIVE);
+    static final String DEFAULT_ALLOWED = "^https?://("
+            + "(www\\.|m\\.)?instagram\\.com/([\\w.]+/)?(reels?|p|tv)/[A-Za-z0-9_-]+"
+            + "|(www\\.|m\\.)?youtube\\.com/(watch\\?(.*&)?v=|shorts/)[A-Za-z0-9_-]{11}"
+            + "|youtu\\.be/[A-Za-z0-9_-]{11}"
+            + "|(www\\.|m\\.)?tiktok\\.com/@[\\w.-]+/video/\\d+"
+            + "|(vm|vt)\\.tiktok\\.com/[A-Za-z0-9]+"
+            + ").*$";
 
-    static final String DEFAULT_ALLOWED =
-            "^https?://(www\\.|m\\.)?instagram\\.com/([\\w.]+/)?(reels?|p|tv)/[A-Za-z0-9_-]+.*$";
+    /** Known video sites: how to turn a URL into a stable de-dupe key, a canonical URL and a first title. */
+    private record VideoSite(Pattern pattern, String keyPrefix, String canonicalFormat, String titlePrefix) {}
+
+    private static final List<VideoSite> SITES = List.of(
+            new VideoSite(
+                    Pattern.compile(
+                            "instagram\\.com/(?:[\\w.]+/)?(?:reels?|p|tv)/([A-Za-z0-9_-]+)", Pattern.CASE_INSENSITIVE),
+                    "reel:",
+                    "https://www.instagram.com/reel/%s/",
+                    "Reel "),
+            new VideoSite(
+                    Pattern.compile(
+                            "(?:youtube\\.com/(?:watch\\?(?:.*&)?v=|shorts/)|youtu\\.be/)([A-Za-z0-9_-]{11})",
+                            Pattern.CASE_INSENSITIVE),
+                    "youtube:",
+                    "https://www.youtube.com/watch?v=%s",
+                    "YouTube video "),
+            new VideoSite(
+                    Pattern.compile("tiktok\\.com/@[\\w.-]+/video/(\\d+)", Pattern.CASE_INSENSITIVE),
+                    "tiktok:",
+                    null,
+                    "TikTok video "));
+
+    private static final int MIN_TEXT_WORDS = 8;
+
+    static final String PASTED_TEXT = "pastedText";
 
     private final NodeRepository nodes;
     private final NodeService nodeService;
@@ -58,24 +89,45 @@ public class ReelService {
         String url = rawUrl.trim();
         if (!allowed.matcher(url).matches() || !isHttp(url)) {
             throw new ApiException(
-                    HttpStatus.UNPROCESSABLE_ENTITY, "invalid_url", "That doesn't look like an Instagram reel URL");
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "invalid_url",
+                    "That doesn't look like a video link. Paste an Instagram, YouTube or TikTok link.");
         }
 
-        String sourceKey;
-        String canonical;
-        String title;
-        Matcher m = INSTAGRAM.matcher(url);
-        if (m.find()) {
-            String code = m.group(1);
-            sourceKey = "reel:" + code;
-            canonical = "https://www.instagram.com/reel/" + code + "/";
-            title = "Reel " + code;
-        } else { // only reachable if ALLOWED_REEL_URL_PATTERN was widened (e.g. for local testing)
-            sourceKey = "url:" + Hashing.sha256Hex(url).substring(0, 32);
-            canonical = url;
-            title = URI.create(url).getHost();
+        String sourceKey = "url:" + Hashing.sha256Hex(url).substring(0, 32);
+        String canonical = url;
+        String title = URI.create(url).getHost();
+        for (VideoSite site : SITES) {
+            Matcher m = site.pattern().matcher(url);
+            if (m.find()) {
+                String code = m.group(1);
+                sourceKey = site.keyPrefix() + code;
+                canonical = site.canonicalFormat() == null
+                        ? url
+                        : site.canonicalFormat().formatted(code);
+                title = site.titlePrefix() + code;
+                break;
+            }
         }
+        return submitNode(userId, sourceKey, canonical, title, Map.of());
+    }
 
+    /** Pasted notes or a transcript: same pipeline, minus the download and Whisper. */
+    public Accepted submitText(UUID userId, String rawTitle, String rawText) {
+        String text = rawText.strip();
+        if (text.split("\\s+").length < MIN_TEXT_WORDS) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "text_too_short",
+                    "Paste at least " + MIN_TEXT_WORDS + " words so there is something to make notes from.");
+        }
+        String title = rawTitle == null || rawTitle.isBlank() ? firstWords(text, 60) : rawTitle.strip();
+        String sourceKey = "text:" + Hashing.sha256Hex(text).substring(0, 32);
+        return submitNode(userId, sourceKey, null, title, Map.of(PASTED_TEXT, text));
+    }
+
+    private Accepted submitNode(
+            UUID userId, String sourceKey, String url, String title, Map<String, Object> initialData) {
         Optional<Node> existing = nodes.findByUserIdAndSourceKey(userId, sourceKey);
         if (existing.isPresent()) {
             Node n = existing.get();
@@ -85,8 +137,9 @@ public class ReelService {
             return new Accepted(n.getId(), n.getStatus(), true);
         }
 
-        Node n = nodes.save(new Node(userId, NodeKind.REEL, sourceKey, title, canonical, NodeStatus.QUEUED));
-        n = dispatch(n);
+        Node fresh = new Node(userId, NodeKind.REEL, sourceKey, title, url, NodeStatus.QUEUED);
+        fresh.setData(new HashMap<>(initialData));
+        Node n = dispatch(nodes.save(fresh));
         return new Accepted(n.getId(), n.getStatus(), false);
     }
 
@@ -105,7 +158,11 @@ public class ReelService {
         n.markProcessing(Hashing.sha256Hex(token));
         n = nodes.save(n);
         try {
-            n8n.startIngest(n.getId(), n.getUrl(), token);
+            if (n.getData().get(PASTED_TEXT) instanceof String text) {
+                n8n.startTextIngest(n.getId(), text, n.getTitle(), token);
+            } else {
+                n8n.startIngest(n.getId(), n.getUrl(), token);
+            }
             log.info("Reel {} handed to n8n", n.getId());
         } catch (RestClientException e) {
             log.warn("n8n rejected/unreachable for reel {}: {}", n.getId(), e.getMessage());
@@ -146,6 +203,15 @@ public class ReelService {
             throw ApiException.notFound("Reel");
         }
         return n;
+    }
+
+    private static String firstWords(String text, int maxChars) {
+        String oneLine = text.replaceAll("\\s+", " ");
+        if (oneLine.length() <= maxChars) {
+            return oneLine;
+        }
+        int cut = oneLine.lastIndexOf(' ', maxChars);
+        return oneLine.substring(0, cut > 20 ? cut : maxChars) + "…";
     }
 
     private static boolean isHttp(String url) {

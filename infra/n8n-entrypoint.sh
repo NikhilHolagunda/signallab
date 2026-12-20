@@ -8,8 +8,10 @@ if [ "${SIGNALLAB_IMPORT_WORKFLOWS:-true}" = "true" ]; then
     echo "[signallab] importing $f"
     n8n import:workflow --input="$f"
   done
-  echo "[signallab] publishing SignalLab ingest workflow"
-  n8n publish:workflow --id=SignalLabIngest1 || echo "[signallab] WARN: publish failed; activate it in the editor"
+  for id in SignalLabIngest1 SignalLabScript1; do
+    echo "[signallab] publishing workflow $id"
+    n8n publish:workflow --id="$id" || echo "[signallab] WARN: publish of $id failed; activate it in the editor"
+  done
 fi
 
 exec n8n start

@@ -194,9 +194,59 @@ class ReelIngestIntegrationTest extends IntegrationTest {
         mvc.perform(post("/api/reels")
                         .header("Authorization", s.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"url\":\"https://youtube.com/watch?v=x\"}"))
+                        .content("{\"url\":\"https://example.com/some-video\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("invalid_url"));
+    }
+
+    @Test
+    void youtubeAndTiktokLinksAreAcceptedAndDeduplicated() throws Exception {
+        Session s = register();
+        String id = submit(s, "https://youtu.be/dQw4w9WgXcQ?si=share");
+        mvc.perform(get("/api/reels/{id}", id).header("Authorization", s.bearer()))
+                .andExpect(jsonPath("$.url").value("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        mvc.perform(post("/api/reels")
+                        .header("Authorization", s.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"https://www.youtube.com/shorts/dQw4w9WgXcQ\"}"))
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.duplicate").value(true));
+
+        String tiktok = submit(s, "https://www.tiktok.com/@some.dev/video/7300000000000000000");
+        mvc.perform(get("/api/reels/{id}", tiktok).header("Authorization", s.bearer()))
+                .andExpect(jsonPath("$.title").value("TikTok video 7300000000000000000"));
+    }
+
+    @Test
+    void pastedTextGoesThroughTheSamePipelineWithoutADownload() throws Exception {
+        Session s = register();
+        String text = "Use Docker volumes so your Postgres data survives when the container restarts.";
+        String body = mvc.perform(post("/api/reels/text")
+                        .header("Authorization", s.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("title", "Docker volumes", "text", text))))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("processing"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String id = json.readTree(body).get("id").asText();
+
+        ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+        verify(n8n).startTextIngest(eq(UUID.fromString(id)), eq(text), eq("Docker volumes"), token.capture());
+        callback(id, token.getValue(), doneResult(unit(3)), 204);
+
+        mvc.perform(get("/api/reels/{id}", id).header("Authorization", s.bearer()))
+                .andExpect(jsonPath("$.status").value("done"))
+                .andExpect(jsonPath("$.url").doesNotExist())
+                .andExpect(jsonPath("$.data.pastedText").value(text));
+
+        mvc.perform(post("/api/reels/text")
+                        .header("Authorization", s.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"too short\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("text_too_short"));
     }
 
     @Test

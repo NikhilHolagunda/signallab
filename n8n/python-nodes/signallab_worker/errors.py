@@ -19,7 +19,7 @@ class ErrorCode(StrEnum):
 
 # What the UI shows. Keep these actionable.
 HINTS: dict[ErrorCode, str] = {
-    ErrorCode.INVALID_URL: "That doesn't look like an Instagram reel URL.",
+    ErrorCode.INVALID_URL: "That doesn't look like a video link (Instagram, YouTube or TikTok).",
     ErrorCode.PRIVATE_OR_LOGIN_REQUIRED: (
         "Instagram wants a logged-in session for this reel (or it's private). "
         "Set YTDLP_COOKIES_FROM_BROWSER=chrome (or firefox/edge) in .env and retry."

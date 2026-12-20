@@ -95,6 +95,8 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       N8N_WEBHOOK_URL: http://n8n:5678/webhook/signallab-ingest
+      N8N_SCRIPT_WEBHOOK_URL: http://n8n:5678/webhook/signallab-script
+      SCRIPT_TIMEOUT: ${SCRIPT_TIMEOUT:-5m}
       INGEST_CALLBACK_BASE_URL: http://backend:8080
       ALLOWED_REEL_URL_PATTERN: ${ALLOWED_REEL_URL_PATTERN:-}
       WORKER_URL: http://worker:8001

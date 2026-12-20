@@ -59,7 +59,10 @@ signallab:
     # http://backend:8080; for a backend running on the host use host.docker.internal.
     callback-base-url: ${INGEST_CALLBACK_BASE_URL:http://host.docker.internal:8080}
     timeout: ${INGEST_TIMEOUT:20m}
-    # Which URLs POST /api/reels accepts (regex). Blank = Instagram reels/posts only.
+    # n8n "Write video script" workflow (answers synchronously) and how long to wait for it.
+    script-webhook-url: ${N8N_SCRIPT_WEBHOOK_URL:http://localhost:5678/webhook/signallab-script}
+    script-timeout: ${SCRIPT_TIMEOUT:5m}
+    # Which URLs POST /api/reels accepts (regex). Blank = Instagram, YouTube and TikTok videos.
     allowed-url-pattern: ${ALLOWED_REEL_URL_PATTERN:}
   worker:
     url: ${WORKER_URL:http://localhost:8001}
